@@ -442,7 +442,7 @@
 <div class="wrap">
 
   <div class="brand">
-    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1125-2</span></h1>
+    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1130-1</span></h1>
     <div id="brandRight"></div>
   </div>
 
@@ -1537,14 +1537,18 @@ async function handlePostNotice(){
 }
 
 let broadcastNotices = [], myNotices = [];
+let noticeLimit = 20, noticeUnsubs = [], noticeHasMore = false;
+const NOTICE_IMG_OPEN = 4; // 사진은 최근 공지 4개까지만 바로 보여주고, 나머지는 '사진 보기'를 눌러야 불러옴 (앱이 무거워지는 것 방지)
+function noticeImgHtml(url){ return `<img src="${url}" loading="lazy" decoding="async" style="max-width:100%; border-radius:6px; margin:8px 0; display:block;">`; }
 function mergeAndRenderNotices(){
   const all = [...broadcastNotices, ...myNotices]
-    .sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
+    .sort((a, b) => chMs(b.createdAt) - chMs(a.createdAt))
+    .slice(0, noticeLimit);
   const listEl = document.getElementById("noticeList");
   listEl.innerHTML = "";
-  all.forEach(n => {
+  all.forEach((n, idx) => {
     const unread = !readNoticeIds.has(n.id);
-    const dateStr = n.createdAt ? n.createdAt.toDate().toLocaleString("ko-KR") : "";
+    const dateStr = n.createdAt ? new Date(chMs(n.createdAt)).toLocaleString("ko-KR") : "";
     const card = document.createElement("div");
     card.className = "notice-card" + (unread ? " unread" : "");
     card.onclick = () => { markRead(n.id); card.classList.remove("unread"); };
@@ -1553,12 +1557,21 @@ function mergeAndRenderNotices(){
       : "";
     card.innerHTML = `<div class="notice-title">${deleteBtn}${n.toUids ? "💌 " : ""}${n.title}</div>
       <div class="notice-meta">${n.toUids ? "나에게 온 메시지" : "전체 공지"} · ${dateStr}</div>
-      ${(n.imageUrls || (n.imageUrl ? [n.imageUrl] : [])).map(url =>
-        `<img src="${url}" style="max-width:100%; border-radius:6px; margin:8px 0; display:block;">`
-      ).join("")}
+      ${(() => { const urls = n.imageUrls || (n.imageUrl ? [n.imageUrl] : []);
+        if(!urls.length) return "";
+        return idx < NOTICE_IMG_OPEN ? urls.map(noticeImgHtml).join("")
+          : `<button class="link-btn notice-img-btn" style="display:block; margin:8px 0;">🖼 사진 ${urls.length}장 보기</button>`; })()}
       <div class="notice-body">${n.body}</div>`;
+    const imgBtn = card.querySelector(".notice-img-btn");
+    if(imgBtn) imgBtn.onclick = e => { e.stopPropagation(); imgBtn.outerHTML = (n.imageUrls || [n.imageUrl]).map(noticeImgHtml).join(""); };
     listEl.appendChild(card);
   });
+  if(noticeHasMore){
+    const more = document.createElement("button");
+    more.className = "link-btn"; more.style.cssText = "display:block; margin:14px auto;";
+    more.textContent = "이전 공지 더 보기"; more.onclick = () => { noticeLimit += 20; subscribeNoticeQueries(); };
+    listEl.appendChild(more);
+  }
 }
 
 async function handleDeleteNotice(id){
@@ -1568,16 +1581,22 @@ async function handleDeleteNotice(id){
 
 function subscribeNotices(){
   renderNoticeWriteBox();
-  db.collection("notices").where("toUids", "==", null).limit(30)
-    .onSnapshot(snap => {
-      broadcastNotices = snap.docs.map(d => ({id: d.id, ...d.data()}));
-      mergeAndRenderNotices();
-    });
-  db.collection("notices").where("toUids", "array-contains", currentUser.uid).limit(30)
-    .onSnapshot(snap => {
-      myNotices = snap.docs.map(d => ({id: d.id, ...d.data()}));
-      mergeAndRenderNotices();
-    });
+  subscribeNoticeQueries();
+}
+// 최신 공지부터 noticeLimit개씩. (정렬용 색인이 아직 없으면 예전 방식으로 전부 받아서 앱에서 정렬)
+function subscribeNoticeQueries(){
+  noticeUnsubs.forEach(u => u()); noticeUnsubs = [];
+  const sub = (base, set) => {
+    const fallback = () => noticeUnsubs.push(base.onSnapshot(snap => { set(snap.docs.map(d => ({ id: d.id, ...d.data() }))); noticeHasMore = broadcastNotices.length + myNotices.length > noticeLimit; mergeAndRenderNotices(); }));
+    let fell = false;
+    noticeUnsubs.push(base.orderBy("createdAt", "desc").limit(noticeLimit).onSnapshot(snap => {
+      set(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      noticeHasMore = snap.size >= noticeLimit || noticeHasMore; mergeAndRenderNotices();
+    }, e => { if(!fell){ fell = true; console.warn("공지 정렬 색인 없음 → 전체 불러오기", e.code); fallback(); } }));
+  };
+  noticeHasMore = false;
+  sub(db.collection("notices").where("toUids", "==", null), v => broadcastNotices = v);
+  sub(db.collection("notices").where("toUids", "array-contains", currentUser.uid), v => myNotices = v);
 }
 
 /* =========================================================
