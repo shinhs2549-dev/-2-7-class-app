@@ -442,7 +442,7 @@
 <div class="wrap">
 
   <div class="brand">
-    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1130-1</span></h1>
+    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1130-2</span></h1>
     <div id="brandRight"></div>
   </div>
 
@@ -5937,7 +5937,7 @@ async function tdRender(){
    알림은 07:00~22:00에만 바로 가고, 밤에 온 메시지는 아침 7:30에 모아서 알려줌 (Functions)
    ========================================================= */
 const CH_MAX = 500;
-let chMetaUnsub = null, chMsgUnsub = null, chChats = {}, chRoster = null;
+let chMetaUnsub = null, chChats = {}, chRoster = null;
 let chMode = "list", chOpenSid = null, chLimit = 60, chMsgs = [];
 const chIsT = () => currentProfile && currentProfile.role === "teacher";
 function chMs(ts){ return !ts ? 0 : ts.toMillis ? ts.toMillis() : ts._ms || (ts.seconds ? ts.seconds * 1000 : 0); }
@@ -5960,12 +5960,15 @@ function setupChatTab(){
   if(!chMetaUnsub){
     const onErr = e => console.warn("대화 목록을 불러오지 못했어요", e);
     if(role === "teacher"){
+      chLoadRoster().catch(() => {}); // 명단을 미리 받아 대화 탭이 바로 뜨게
       chMetaUnsub = db.collection("chats").onSnapshot(s => {
         chChats = {}; s.docs.forEach(d => chChats[d.id] = d.data());
+        Object.keys(chChats).filter(chUnread).slice(0, 3).forEach(sid => { if(!chCache[sid]) chSubscribe(sid); }); // 안 읽은 대화방은 미리 받아둠
         chBadge(); if(chMode === "list" && chActive()) chRenderList();
         if(chMode === "thread") chRenderMsgs(false);
       }, onErr);
     } else {
+      chSubscribe(currentUser.uid); // 학생은 대화방이 하나뿐이니 앱 켤 때 미리 받아둠
       chMetaUnsub = db.collection("chats").doc(currentUser.uid).onSnapshot(d => {
         chChats = {}; if(d.exists) chChats[currentUser.uid] = d.data();
         chBadge(); if(chActive()){ chRenderMsgs(false); chMarkRead(); }
@@ -6020,7 +6023,8 @@ async function chOnTabOpen(){
   if(chMode === "bulk") return chRenderBulk();
   chRenderList();
 }
-function chOnTabLeave(){ if(chMsgUnsub){ chMsgUnsub(); chMsgUnsub = null; } }
+// 대화방 연결은 탭을 떠나도 유지 (다시 열 때 바로 보이게). 최대 4개까지만 유지
+function chOnTabLeave(){}
 
 async function chLoadRoster(){
   if(chRoster) return chRoster;
@@ -6111,21 +6115,35 @@ async function chOpenThread(sid){
   ta.oninput = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 120) + "px"; };
   ta.onkeydown = e => { if(e.key === "Enter" && (e.ctrlKey || e.metaKey)){ e.preventDefault(); chSend(); } };
   document.getElementById("chSend").onclick = chSend;
-  chLimit = 60; chMsgs = []; chSubscribe(sid);
+  const ent = chCache[sid];
+  chLimit = ent ? ent.limit : 60; chMsgs = ent && ent.ready ? ent.msgs : [];
+  if(ent && ent.ready) chRenderMsgs(true);   // 미리 받아둔 대화는 바로 표시
+  if(ent && ent.unsub) chMarkRead(); else chSubscribe(sid, chLimit);
   // 휴대폰에서 탭 버튼 아래에 대화창이 가려지지 않게 대화창이 화면에 꽉 차도록 내림
   requestAnimationFrame(() => { const w = body.querySelector(".ch-wrap"); if(w && w.getBoundingClientRect().top > 40) w.scrollIntoView({ block: "start" }); });
 }
-function chSubscribe(sid){
-  if(chMsgUnsub) chMsgUnsub();
-  chMsgUnsub = db.collection("chats").doc(sid).collection("msgs").orderBy("at").limitToLast(chLimit).onSnapshot(s => {
-    if(chOpenSid !== sid) return;
+const chCache = {}; // 학생uid → { msgs, ready, limit, unsub, t }
+function chSubscribe(sid, limit){
+  limit = limit || 60;
+  const old = chCache[sid];
+  if(old && old.unsub && old.limit >= limit) return;
+  if(old && old.unsub) old.unsub();
+  const ent = chCache[sid] = { msgs: old ? old.msgs : [], ready: old ? old.ready : false, limit, unsub: null, t: Date.now() };
+  // 연결이 너무 많아지지 않게, 지금 보고 있지 않은 오래된 대화방 연결은 끊음
+  const live = Object.entries(chCache).filter(([k, v]) => v.unsub && k !== sid && k !== chOpenSid).sort((a, b) => a[1].t - b[1].t);
+  while(live.length > 3){ const [, v] = live.shift(); v.unsub(); v.unsub = null; }
+  ent.unsub = db.collection("chats").doc(sid).collection("msgs").orderBy("at").limitToLast(limit).onSnapshot(snap => {
+    ent.msgs = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) })).sort((a, b) => chMs(a.at) - chMs(b.at));
+    ent.ready = true;
+    if(chOpenSid !== sid || chMode !== "thread") return;
     const box = document.getElementById("chMsgs"), atBottom = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-    chMsgs = s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) })).sort((a, b) => chMs(a.at) - chMs(b.at));
+    chMsgs = ent.msgs; chLimit = ent.limit;
     chRenderMsgs(atBottom || chMsgs.some(m => m.uid === currentUser.uid && Date.now() - chMs(m.at) < 5000));
     chMarkRead();
   }, e => {
+    ent.unsub = null;
     const box = document.getElementById("chMsgs");
-    if(box) box.innerHTML = `<p class="hint" style="text-align:center;">대화를 불러오지 못했어요 (${yajaEsc(e.code || e.message)}).</p>`;
+    if(box && chOpenSid === sid) box.innerHTML = `<p class="hint" style="text-align:center;">대화를 불러오지 못했어요 (${yajaEsc(e.code || e.message)}). <button class="link-btn" onclick="chOpenThread('${sid}')">다시 시도</button></p>`;
   });
 }
 function chRenderMsgs(scroll){
@@ -6146,7 +6164,7 @@ function chRenderMsgs(scroll){
   box.innerHTML = html;
   box.querySelectorAll(".ch-b").forEach(b => b.onclick = () => chDelete(b.dataset.id));
   const more = document.getElementById("chMore");
-  if(more) more.onclick = () => { chLimit += 60; chSubscribe(chOpenSid); };
+  if(more) more.onclick = () => chSubscribe(chOpenSid, chLimit + 60);
   if(scroll) box.scrollTop = box.scrollHeight;
 }
 async function chSend(){
