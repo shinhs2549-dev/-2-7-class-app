@@ -436,13 +436,46 @@
   .period-row.now .p-num::after{ color:var(--ochre); }
   .p-num{ font-family:'Nanum Myeongjo', serif; font-weight:800; color:var(--gold); }
   .notif-banner{ border-color:var(--gold-lt); }
+
+  /* 월별 출결 확인서 */
+  .ar-ov{ position:fixed; inset:0; background:rgba(30,10,18,.72); z-index:900; overflow-y:auto; padding:14px 10px 40px; }
+  .ar-box{ max-width:840px; margin:0 auto; background:var(--card); border-radius:8px; padding:14px; }
+  .ar-bar{ display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap; }
+  .ar-bar h3{ flex:1; min-width:0; font-size:16px; }
+  .ar-fit{ width:100%; overflow:hidden; position:relative; }
+  .ar-page{ width:794px; min-height:1123px; background:#fff; color:#111; font-family:'Noto Sans KR', 'Malgun Gothic', sans-serif; position:relative;
+    padding:62px 56px 120px; box-sizing:border-box; transform-origin:0 0; box-shadow:0 0 0 1px #d9d9d9; letter-spacing:0; }
+  .ar-date{ position:absolute; right:56px; top:52px; font-size:15px; }
+  .ar-sign{ position:absolute; right:56px; top:80px; width:190px; height:70px; border:1px solid #444; display:flex; align-items:center; justify-content:center; font-size:12px; color:#999; }
+  .ar-sign .lb{ position:absolute; left:6px; top:4px; font-size:11px; color:#555; }
+  .ar-sign .dt{ position:absolute; right:6px; bottom:3px; font-size:10.5px; color:#555; }
+  .ar-sign img{ max-width:150px; max-height:56px; }
+  .ar-title{ text-align:center; font-size:27px; font-weight:700; letter-spacing:5px; margin-top:42px; }
+  .ar-period{ margin:56px 0 12px 20px; font-size:15px; }
+  .ar-t{ width:100%; border-collapse:collapse; font-size:14.5px; }
+  .ar-t th, .ar-t td{ border:1px solid #333; padding:12px 4px; text-align:center; font-weight:400; }
+  .ar-t td.rs{ text-align:left; padding-left:8px; }
+  .ar-foot{ position:absolute; left:56px; right:56px; bottom:62px; text-align:center; font-size:15px; }
+  .ar-foot span{ position:absolute; right:0; }
+  .ar-sum{ font-size:14px; margin:12px 0 0; }
+  .ar-sum div{ padding:8px 10px; border-bottom:1px solid var(--line); }
+  .ar-pad{ width:100%; max-width:440px; height:170px; border:1.5px dashed var(--gold); border-radius:8px; background:#fff; touch-action:none; display:block; }
+  .ar-chip{ display:inline-block; font-size:13px; padding:4px 9px; border-radius:14px; border:1px solid var(--line); margin:3px 4px 3px 0; cursor:pointer; background:#fff; }
+  .ar-chip.ok{ border-color:#9BBE95; background:#EEF6EC; }
+  .ar-chip.wait{ border-color:#E2BE8A; background:#FFF6E6; }
+  @media print{ body.ar-printing > *:not(#arPrint){ display:none !important; } #arPrint{ display:block !important; }
+    #arPrint .ar-page{ box-shadow:none; page-break-after:always; break-after:page; transform:none !important; width:100%; min-height:0; height:262mm; overflow:hidden; padding:6mm 4mm 0; }
+    #arPrint .ar-page:last-child{ page-break-after:auto; break-after:auto; }
+    #arPrint .ar-date, #arPrint .ar-sign{ right:4mm; } #arPrint .ar-date{ top:2mm; } #arPrint .ar-sign{ top:9mm; }
+    #arPrint .ar-foot{ left:4mm; right:4mm; bottom:4mm; } }
+  #arPrint{ display:none; }
 </style>
 </head>
 <body>
 <div class="wrap">
 
   <div class="brand">
-    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1130-2</span></h1>
+    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1203-1</span></h1>
     <div id="brandRight"></div>
   </div>
 
@@ -593,9 +626,18 @@
           <div id="attRepSummary" style="font-size:13px; margin-bottom:8px;"></div>
           <div id="attRepList"><p class="hint">불러오는 중...</p></div>
         </div>
+        <div class="group-block" style="margin-top:16px;">
+          <h3>🗓️ 월별 출결 확인서</h3>
+          <p class="hint">나이스 <b>'개인별 출결 현황'</b>을 <b>한 달 기간 · 우리 반 전체</b>로 뽑은 PDF를 올리면, 출결 기록이 있는 학생에게만 <b>자기 것만</b> 보내요 (개근 학생은 안 감). 학생이 확인하고 서명하면 오른쪽 위에 서명이 찍혀요.</p>
+          <label class="primary-btn" style="display:block; text-align:center; margin-top:0; cursor:pointer;">📤 개인별 출결 현황 PDF 올리기
+            <input type="file" id="arUpload" accept="application/pdf,.pdf" style="display:none;"></label>
+          <p class="error-msg" id="arErr"></p>
+          <div id="arTList" style="margin-top:12px;"><p class="hint">불러오는 중...</p></div>
+        </div>
       </div>
 
       <div id="absStudentArea">
+      <div id="arStudentCard"></div>
       <div id="attArriveCard" style="display:none;"></div>
       <div id="attReportCard" style="display:none;"></div>
       <div class="group-block">
@@ -1734,8 +1776,8 @@ function setupAbsenceTab(){
   document.getElementById("tabBtnAbsence").style.display = showTab ? "" : "none";
   document.getElementById("absStudentArea").style.display = role === "student" ? "" : "none";
   document.getElementById("attTeacherArea").style.display = role === "teacher" ? "" : "none";
-  if(role === "student"){ subscribeMyAbsences(); setupAttendanceNoteForm(); }
-  if(role === "teacher") setupAttendanceTeacher();
+  if(role === "student"){ subscribeMyAbsences(); setupAttendanceNoteForm(); arSetupStudent(); }
+  if(role === "teacher"){ setupAttendanceTeacher(); arSetupTeacher(); }
 
   const etcCb = document.getElementById("absEvidenceEtc");
   const etcInput = document.getElementById("absEtcText");
@@ -6193,6 +6235,287 @@ function chMarkRead(){
   if(!chOpenSid || chMode !== "thread" || !chActive() || document.visibilityState !== "visible" || !chUnread(chOpenSid)) return;
   const f = chIsT() ? "readT" : "readS";
   db.collection("chats").doc(chOpenSid).set({ studentUid: chOpenSid, [f]: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true }).catch(e => console.warn("읽음 표시 실패", e));
+}
+
+/* =========================================================
+   23. 월별 출결 확인서 — 나이스 '개인별 출결 현황' PDF → 학생별·월별로 나눠 보내고, 학생이 확인 서명
+   attReports/{YYYY-MM}_{학생uid} : { uid, num, name, grade, dept, ban, month, period, issued, rows:[{date,kind,periods,reason}],
+                                     createdAt, signature(서명 그림), signedAt }
+   ========================================================= */
+const AR_COLS = ["학년", "학과", "반", "번호", "성명", "출결일자", "출결구분", "결과교시", "사유"];
+let arStudentUnsub = null, arList = [];
+const arMonthLabel = m => `${+m.slice(0, 4)}년 ${+m.slice(5)}월`;
+function arPeriodOf(m){
+  const y = +m.slice(0, 4), mo = +m.slice(5), last = new Date(y, mo, 0).getDate(), mm = String(mo).padStart(2, "0");
+  return `${y}.${mm}.01. - ${y}.${mm}.${last}.`;
+}
+
+// 나이스 PDF 읽기: 표 머리글 위치로 칸을 나누고, 날짜가 있는 줄마다 한 건씩
+async function arParsePdf(file){
+  const pdfjs = await lsLoadPdfJs();
+  const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+  const out = []; let issued = "", period = "";
+  for(let pn = 1; pn <= doc.numPages; pn++){
+    const page = await doc.getPage(pn);
+    const tc = await page.getTextContent();
+    const its = tc.items.filter(i => i.str && i.str.trim()).map(i => ({ s: i.str, x: i.transform[4], y: i.transform[5], w: i.width || 0 }));
+    // 같은 높이끼리 한 줄로
+    const lines = [];
+    its.sort((a, b) => b.y - a.y || a.x - b.x).forEach(it => {
+      const ln = lines.find(l => Math.abs(l.y - it.y) < 3);
+      if(ln) ln.items.push(it); else lines.push({ y: it.y, items: [it] });
+    });
+    lines.forEach(l => {
+      l.items.sort((a, b) => a.x - b.x);
+      // 글자 단위로 쪼개진 PDF도 있어서, 바로 붙어 있는 조각은 한 낱말로 합침
+      const merged = [];
+      l.items.forEach(it => { const last = merged[merged.length - 1];
+        if(last && it.x - (last.x + last.w) < 1.5){ last.s += it.s; last.w = it.x + it.w - last.x; } else merged.push({ ...it }); });
+      l.items = merged;
+      l.text = l.items.map(i => i.s).join(" ").replace(/\s+/g, " ").trim();
+    });
+    const head = lines.find(l => /출결일자/.test(l.text) && /출결구분/.test(l.text));
+    if(!head) continue;
+    if(!issued){ const d = lines.find(l => l.y > head.y && /^\d{4}\.\d{2}\.\d{2}\.?$/.test(l.text)); if(d) issued = d.text; }
+    if(!period){ const d = lines.find(l => /기간/.test(l.text)); if(d) period = d.text.replace(/^.*기간\s*:?\s*/, ""); }
+    // 머리글 칸 가운데 위치 (학과는 '학 과'처럼 띄어져 있을 수 있음)
+    const hi = head.items, centers = [];
+    for(const lab of AR_COLS){
+      let c = null;
+      const one = hi.find(i => i.s.replace(/\s/g, "") === lab);
+      if(one) c = one.x + one.w / 2;
+      else{
+        for(let k = 0; k < hi.length - 1 && c === null; k++){
+          if(hi[k].s.replace(/\s/g, "") === lab[0] && hi[k + 1].s.replace(/\s/g, "") === lab.slice(1)) c = (hi[k].x + hi[k + 1].x + hi[k + 1].w) / 2;
+        }
+      }
+      if(c === null) throw new Error(`표 머리글 '${lab}'을 찾지 못했어요. 나이스 '개인별 출결 현황' PDF가 맞는지 확인해주세요.`);
+      centers.push(c);
+    }
+    const bounds = centers.slice(0, -1).map((c, k) => (c + centers[k + 1]) / 2);
+    const colOf = x => { let k = 0; while(k < bounds.length && x > bounds[k]) k++; return k; };
+    // 날짜가 있는 줄 = 한 건. 칸 안에서 두세 줄로 넘어간 글자(사유 등)는 가장 가까운 건에 붙임 (위·아래 모두)
+    const data = [];
+    for(const l of lines.filter(l => l.y < head.y - 2)){
+      if(l.items.some(i => /^\d+\s*\/\s*\d+$/.test(i.s.trim())) || /\d+\.\d+\.\*+\./.test(l.text) || /^양일고등학교/.test(l.text)) continue; // 쪽 번호·바닥글
+      const cells = AR_COLS.map(() => "");
+      l.items.forEach(i => { const k = colOf(i.x + i.w / 2); cells[k] = (cells[k] + " " + i.s).trim(); });
+      data.push({ y: l.y, cells, anchor: /^\d{4}\.\d{2}\.\d{2}\./.test(cells[5].replace(/\s/g, "")) });
+    }
+    const anchors = data.filter(d => d.anchor);
+    anchors.forEach(a => a.parts = [a]);
+    data.filter(d => !d.anchor).forEach(d => {
+      let best = null; anchors.forEach(a => { if(!best || Math.abs(a.y - d.y) < Math.abs(best.y - d.y)) best = a; });
+      if(best && Math.abs(best.y - d.y) < 30) best.parts.push(d);
+    });
+    let prev = null;
+    anchors.forEach(a => {
+      const parts = a.parts.sort((x, y) => y.y - x.y);
+      const col = (k, sep) => parts.map(p => p.cells[k]).filter(Boolean).join(sep);
+      const r = { grade: col(0, "") || (prev && prev.grade) || "", dept: col(1, "") || (prev && prev.dept) || "", ban: col(2, "") || (prev && prev.ban) || "",
+        num: col(3, "") || (prev && prev.num) || "", name: col(4, "") || (prev && prev.name) || "",
+        date: a.cells[5].replace(/\s/g, ""), kind: col(6, ""), periods: col(7, " "), reason: col(8, " ") };
+      out.push(r); prev = r;
+    });
+  }
+  return { issued, period, rows: out };
+}
+
+function arPageHtml(r){
+  const signed = r.signature && r.signedAt;
+  const sd = signed ? new Date(chMs(r.signedAt)) : null;
+  return `<div class="ar-page">
+    <div class="ar-date">${yajaEsc(r.issued || "")}</div>
+    <div class="ar-sign">${signed ? `<span class="lb">학생 확인</span><img src="${/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(r.signature) ? r.signature : ""}" alt="서명"><span class="dt">${sd.getFullYear()}.${String(sd.getMonth() + 1).padStart(2, "0")}.${String(sd.getDate()).padStart(2, "0")}.</span>` : `<span class="lb">학생 확인</span>(서명)`}</div>
+    <div class="ar-title">개인별 출결 현황</div>
+    <div class="ar-period">기간:&nbsp; ${yajaEsc(r.period || arPeriodOf(r.month))}</div>
+    <table class="ar-t"><colgroup><col style="width:6%"><col style="width:12%"><col style="width:6.5%"><col style="width:7%"><col style="width:10.5%"><col style="width:16%"><col style="width:15%"><col style="width:12%"><col style="width:15%"></colgroup>
+      <tr>${["학년", "학&nbsp;&nbsp;&nbsp;과", "반", "번호", "성명", "출결일자", "출결구분", "결과교시", "사유"].map(h => `<th>${h}</th>`).join("")}</tr>
+      ${(r.rows || []).map(x => `<tr><td>${yajaEsc(r.grade)}</td><td>${yajaEsc(r.dept)}</td><td>${yajaEsc(r.ban)}</td><td>${yajaEsc(String(r.num))}</td><td>${yajaEsc(r.name)}</td>
+        <td>${yajaEsc(x.date)}</td><td>${yajaEsc(x.kind)}</td><td>${yajaEsc(x.periods)}</td><td class="rs">${yajaEsc(x.reason)}</td></tr>`).join("")}
+    </table>
+    <div class="ar-foot">1 / 1<span>양일고등학교</span></div>
+  </div>`;
+}
+function arFit(wrap){
+  const pg = wrap.querySelector(".ar-page"); if(!pg) return;
+  const sc = Math.min(1, wrap.clientWidth / 794);
+  pg.style.transform = `scale(${sc})`; wrap.style.height = Math.ceil(pg.offsetHeight * sc) + "px";
+}
+
+// 보기 창 (학생: 확인 + 서명 / 담임: 보기·인쇄·삭제)
+function arOpen(r){
+  const isT = currentProfile && currentProfile.role === "teacher", signed = !!(r.signature && r.signedAt);
+  document.querySelectorAll(".ar-ov").forEach(x => x.remove());
+  const ov = document.createElement("div"); ov.className = "ar-ov";
+  ov.innerHTML = `<div class="ar-box">
+    <div class="ar-bar"><h3>🗓️ ${arMonthLabel(r.month)} 출결 현황${isT ? ` · ${Number(r.num)}번 ${yajaEsc(r.name)}` : ""}</h3>
+      ${isT ? `<button class="link-btn" id="arPrintOne">🖨 인쇄</button><button class="link-btn" id="arDel" style="color:var(--danger);">삭제</button>` : ""}
+      <button class="link-btn" id="arClose" style="font-size:15px;">닫기 ✕</button></div>
+    <div class="ar-fit" id="arFit">${arPageHtml(r)}</div>
+    <div class="ar-sum"><b style="display:block; margin-bottom:4px;">📌 출결 내역 (크게 보기)</b>
+      ${(r.rows || []).map(x => `<div>${yajaEsc(x.date)} · <b>${yajaEsc(x.kind)}</b>${x.periods ? ` · ${yajaEsc(x.periods)}` : ""}${x.reason ? ` · ${yajaEsc(x.reason)}` : ""}</div>`).join("")}</div>
+    ${!isT && !signed ? `<div style="margin-top:16px;">
+      <p style="font-size:14px; margin:0 0 8px;">내용을 확인했으면 아래 칸에 <b>서명</b>해 주세요. 틀린 내용이 있으면 서명하지 말고 <b>대화</b>로 선생님께 알려주세요.</p>
+      <canvas class="ar-pad" id="arPad"></canvas>
+      <div style="display:flex; gap:8px; margin-top:8px; max-width:440px;">
+        <button class="primary-btn" id="arPadClear" style="flex:1; margin-top:0; background:#fff; color:var(--ink); border:1px solid var(--line);">다시 쓰기</button>
+        <button class="primary-btn" id="arPadSave" style="flex:2; margin-top:0;">확인했어요 · 서명 제출</button></div>
+      <p class="error-msg" id="arPadErr"></p></div>` : ""}
+    ${!isT && signed ? `<p class="hint" style="margin-top:12px;">✅ 서명을 제출했어요.</p>` : ""}
+    ${isT && !signed ? `<p class="hint" style="margin-top:12px;">⏳ 아직 서명하지 않았어요.</p>` : ""}
+  </div>`;
+  document.body.appendChild(ov);
+  const fit = document.getElementById("arFit"); arFit(fit);
+  const onResize = () => arFit(fit); window.addEventListener("resize", onResize);
+  const close = () => { window.removeEventListener("resize", onResize); ov.remove(); };
+  document.getElementById("arClose").onclick = close;
+  ov.addEventListener("click", e => { if(e.target === ov) close(); });
+  if(isT){
+    document.getElementById("arPrintOne").onclick = () => arPrint([r]);
+    document.getElementById("arDel").onclick = async () => {
+      if(!confirm(`${r.name} 학생의 ${arMonthLabel(r.month)} 출결 확인서를 지울까요?${signed ? " (서명도 함께 지워져요)" : ""}`)) return;
+      try{ await db.collection("attReports").doc(r.id).delete(); close(); arRenderTeacherList(); }catch(e){ alert("지우지 못했어요: " + (e.code || e.message)); }
+    };
+  }
+  if(!isT && !signed) arBindPad(r, close);
+}
+function arBindPad(r, close){
+  const cv = document.getElementById("arPad"), ctx = cv.getContext("2d");
+  const ratio = window.devicePixelRatio || 1;
+  cv.width = cv.clientWidth * ratio; cv.height = cv.clientHeight * ratio; ctx.scale(ratio, ratio);
+  ctx.lineWidth = 2.6; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#111";
+  let drawing = false, inked = 0, last = null;
+  const pos = e => { const b = cv.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
+  cv.addEventListener("pointerdown", e => { drawing = true; last = pos(e); cv.setPointerCapture(e.pointerId); e.preventDefault(); });
+  cv.addEventListener("pointermove", e => {
+    if(!drawing) return; const p = pos(e);
+    ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+    inked += Math.hypot(p.x - last.x, p.y - last.y); last = p; e.preventDefault();
+  });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(t => cv.addEventListener(t, () => drawing = false));
+  document.getElementById("arPadClear").onclick = () => { ctx.clearRect(0, 0, cv.width, cv.height); inked = 0; };
+  document.getElementById("arPadSave").onclick = async () => {
+    const err = document.getElementById("arPadErr"); err.style.display = "none";
+    if(inked < 40){ err.textContent = "서명을 해주세요."; err.style.display = "block"; return; }
+    // 서명 부분만 잘라서 작게 저장
+    const img = ctx.getImageData(0, 0, cv.width, cv.height).data; let x0 = cv.width, y0 = cv.height, x1 = 0, y1 = 0;
+    for(let y = 0; y < cv.height; y++) for(let x = 0; x < cv.width; x++) if(img[(y * cv.width + x) * 4 + 3] > 0){ if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; }
+    const pad = 6 * ratio, w = Math.min(cv.width, x1 - x0 + pad * 2), h = Math.min(cv.height, y1 - y0 + pad * 2);
+    const sc = Math.min(1, 300 / w), out = document.createElement("canvas");
+    out.width = Math.max(1, Math.round(w * sc)); out.height = Math.max(1, Math.round(h * sc));
+    out.getContext("2d").drawImage(cv, Math.max(0, x0 - pad), Math.max(0, y0 - pad), w, h, 0, 0, out.width, out.height);
+    const btn = document.getElementById("arPadSave"); btn.disabled = true; btn.textContent = "제출하는 중...";
+    try{
+      await db.collection("attReports").doc(r.id).update({ signature: out.toDataURL("image/png"), signedAt: firebase.firestore.FieldValue.serverTimestamp() });
+      close(); alert("서명을 제출했어요. 고마워요!");
+    }catch(e){ console.error(e); err.textContent = "제출하지 못했어요. 다시 시도해주세요."; err.style.display = "block"; btn.disabled = false; btn.textContent = "확인했어요 · 서명 제출"; }
+  };
+}
+function arPrint(list){
+  let box = document.getElementById("arPrint");
+  if(!box){ box = document.createElement("div"); box.id = "arPrint"; document.body.appendChild(box); }
+  box.innerHTML = list.map(arPageHtml).join("");
+  document.body.classList.add("ar-printing");
+  const done = () => { document.body.classList.remove("ar-printing"); window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  setTimeout(() => { window.print(); setTimeout(done, 1500); }, 300);
+}
+
+/* ---------- 학생 ---------- */
+function arSetupStudent(){
+  if(arStudentUnsub) return;
+  arStudentUnsub = db.collection("attReports").where("uid", "==", currentUser.uid).onSnapshot(s => {
+    arList = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.month.localeCompare(a.month));
+    const box = document.getElementById("arStudentCard"); if(!box) return;
+    if(!arList.length){ box.innerHTML = ""; return; }
+    const wait = arList.filter(r => !r.signedAt), done = arList.filter(r => r.signedAt);
+    box.innerHTML = `<div class="group-block"${wait.length ? ` style="border-left:4px solid var(--gold);"` : ""}>
+      <h3>🗓️ 월별 출결 확인</h3>
+      ${wait.length ? `<p class="hint" style="color:var(--danger);">확인하고 서명해야 할 출결 현황이 ${wait.length}개 있어요.</p>` + wait.map(r => `<button class="primary-btn" data-id="${r.id}" style="margin-top:6px;">📋 ${arMonthLabel(r.month)} 출결 현황 확인하고 서명하기</button>`).join("") : ""}
+      ${done.length ? `<div style="margin-top:${wait.length ? 12 : 0}px;">${done.map(r => `<span class="ar-chip ok" data-id="${r.id}">✅ ${arMonthLabel(r.month)}</span>`).join("")}</div>` : ""}
+    </div>`;
+    box.querySelectorAll("[data-id]").forEach(b => b.onclick = () => arOpen(arList.find(r => r.id === b.dataset.id)));
+  }, e => console.warn("출결 확인서를 불러오지 못했어요", e));
+}
+
+/* ---------- 담임 ---------- */
+function arSetupTeacher(){
+  const inp = document.getElementById("arUpload");
+  if(!inp.dataset.bound){
+    inp.dataset.bound = "1";
+    inp.addEventListener("change", async () => { const f = inp.files[0]; inp.value = ""; if(f) await arHandleUpload(f); });
+  }
+  arRenderTeacherList();
+}
+async function arRenderTeacherList(){
+  const box = document.getElementById("arTList");
+  try{
+    const s = await slowGuard(db.collection("attReports").get());
+    arList = s.docs.map(d => ({ id: d.id, ...d.data() }));
+  }catch(e){ box.innerHTML = `<p class="hint">불러오지 못했어요 (${yajaEsc(e.code || e.message)}). <button class="link-btn" onclick="arRenderTeacherList()">다시 시도</button></p>`; return; }
+  if(!arList.length){ box.innerHTML = `<p class="hint">아직 올린 출결 확인서가 없어요.</p>`; return; }
+  const months = [...new Set(arList.map(r => r.month))].sort().reverse();
+  box.innerHTML = months.map(m => {
+    const list = arList.filter(r => r.month === m).sort((a, b) => a.num - b.num), ok = list.filter(r => r.signedAt).length;
+    return `<div style="border-top:1px solid var(--line); padding:10px 0;">
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><b style="flex:1;">${arMonthLabel(m)}</b>
+        <span class="hint" style="margin:0;">서명 ${ok}/${list.length}</span>
+        ${ok < list.length ? `<button class="link-btn" data-nudge="${m}">🔔 다시 알림</button>` : ""}
+        <button class="link-btn" data-print="${m}">🖨 전체 인쇄</button></div>
+      <div style="margin-top:6px;">${list.map(r => `<span class="ar-chip ${r.signedAt ? "ok" : "wait"}" data-id="${r.id}">${r.signedAt ? "✅" : "⏳"} ${Number(r.num)} ${yajaEsc(r.name)} · ${r.rows.length}건</span>`).join("")}</div>
+    </div>`;
+  }).join("");
+  box.querySelectorAll("[data-id]").forEach(b => b.onclick = () => arOpen(arList.find(r => r.id === b.dataset.id)));
+  box.querySelectorAll("[data-print]").forEach(b => b.onclick = () => arPrint(arList.filter(r => r.month === b.dataset.print).sort((a, c) => a.num - c.num)));
+  box.querySelectorAll("[data-nudge]").forEach(b => b.onclick = async () => {
+    const m = b.dataset.nudge, list = arList.filter(r => r.month === m && !r.signedAt);
+    if(!confirm(`서명하지 않은 ${list.length}명에게 대화로 다시 알릴까요?`)) return;
+    try{
+      const batch = db.batch();
+      list.forEach(r => chAddToBatch(batch, r.uid, `📋 ${arMonthLabel(m)} 출결 현황에 아직 서명하지 않았어요.\n'출결관리' 탭 맨 위에서 확인하고 서명해 주세요.`));
+      await batch.commit(); alert(`${list.length}명에게 알렸어요.`);
+    }catch(e){ alert("보내지 못했어요: " + (e.code || e.message)); }
+  });
+}
+async function arHandleUpload(file){
+  const err = document.getElementById("arErr"); err.style.display = "none";
+  const fail = m => { err.textContent = m; err.style.display = "block"; };
+  let parsed;
+  try{ parsed = await arParsePdf(file); }catch(e){ console.error(e); return fail(e.message || "PDF를 읽지 못했어요."); }
+  if(!parsed.rows.length) return fail("PDF에서 출결 기록을 찾지 못했어요. 나이스 '개인별 출결 현황' PDF가 맞는지 확인해주세요.");
+  const roster = await cdLoadRoster();
+  const byKey = {}, unmatched = [];
+  parsed.rows.forEach(x => {
+    const st = roster.find(s => Number(s.num) === Number(x.num) && s.name === x.name.replace(/\s/g, ""));
+    if(!st){ if(!unmatched.includes(`${x.num}번 ${x.name}`)) unmatched.push(`${x.num}번 ${x.name}`); return; }
+    const m = x.date.slice(0, 4) + "-" + x.date.slice(5, 7), key = m + "_" + st.uid;
+    (byKey[key] = byKey[key] || { st, m, grade: x.grade, dept: x.dept, ban: x.ban, rows: [] }).rows.push({ date: x.date, kind: x.kind, periods: x.periods, reason: x.reason });
+  });
+  const keys = Object.keys(byKey);
+  if(!keys.length) return fail(`명단과 맞는 학생이 없어요: ${unmatched.join(", ")}`);
+  const months = [...new Set(keys.map(k => byKey[k].m))].sort();
+  // 이미 올린 것과 비교
+  const existing = {}; await Promise.all(keys.map(async k => { const d = await db.collection("attReports").doc(k).get(); if(d.exists) existing[k] = d.data(); }));
+  const same = k => existing[k] && JSON.stringify(existing[k].rows) === JSON.stringify(byKey[k].rows);
+  const toWrite = keys.filter(k => !same(k)), resign = toWrite.filter(k => existing[k] && existing[k].signedAt);
+  if(!toWrite.length) return alert("이미 똑같은 내용으로 올라가 있어요.");
+  const msg = months.map(m => `${arMonthLabel(m)}: ` + keys.filter(k => byKey[k].m === m).map(k => `${byKey[k].st.num} ${byKey[k].st.name}(${byKey[k].rows.length}건)`).join(", ")).join("\n")
+    + (unmatched.length ? `\n\n⚠ 명단과 이름·번호가 안 맞아 빠지는 학생: ${unmatched.join(", ")}` : "")
+    + (resign.length ? `\n\n⚠ 이미 서명한 ${resign.length}명은 내용이 바뀌어서 서명을 다시 받아요.` : "")
+    + `\n\n${toWrite.length}명에게 보내고 대화로 알릴까요?`;
+  if(!confirm(msg)) return;
+  try{
+    const batch = db.batch(), ts = firebase.firestore.FieldValue.serverTimestamp();
+    toWrite.forEach(k => {
+      const v = byKey[k];
+      batch.set(db.collection("attReports").doc(k), { uid: v.st.uid, num: Number(v.st.num), name: v.st.name, grade: v.grade, dept: v.dept, ban: v.ban,
+        month: v.m, period: arPeriodOf(v.m), issued: parsed.issued || "", rows: v.rows, createdAt: ts, signature: null, signedAt: null });
+      chAddToBatch(batch, v.st.uid, `📋 ${arMonthLabel(v.m)} 출결 현황이 올라왔어요.\n'출결관리' 탭 맨 위에서 확인하고 서명해 주세요.`);
+    });
+    await batch.commit();
+    alert(`${toWrite.length}명에게 보냈어요.`); arRenderTeacherList();
+  }catch(e){ console.error(e); fail("올리지 못했어요: " + (e.code || e.message) + " (보안 규칙이 배포됐는지 확인해주세요)"); }
 }
 
 /* =========================================================
