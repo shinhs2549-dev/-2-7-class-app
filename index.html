@@ -469,13 +469,20 @@
     #arPrint .ar-date, #arPrint .ar-sign{ right:4mm; } #arPrint .ar-date{ top:2mm; } #arPrint .ar-sign{ top:9mm; }
     #arPrint .ar-foot{ left:4mm; right:4mm; bottom:4mm; } }
   #arPrint{ display:none; }
+  .ar-opage{ position:relative; background:#fff; box-shadow:0 0 0 1px #d9d9d9; margin-bottom:10px; }
+  .ar-osign{ position:absolute; border:1px solid #444; background:#fff; color:#555; box-sizing:border-box; display:flex; align-items:center; justify-content:center; font-family:'Noto Sans KR', sans-serif; }
+  .ar-osign .lb{ position:absolute; left:4%; top:5%; }
+  .ar-osign .dt{ position:absolute; right:4%; bottom:4%; }
+  .ar-osign .ph{ color:#aaa; }
+  .ar-osign img{ max-width:76%; max-height:62%; }
+  @media print{ #arPrint .ar-oprint{ box-shadow:none; margin:0 auto; page-break-after:always; break-after:page; } #arPrint .ar-oprint:last-child{ page-break-after:auto; break-after:auto; } }
 </style>
 </head>
 <body>
 <div class="wrap">
 
   <div class="brand">
-    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1203-1</span></h1>
+    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1203-2</span></h1>
     <div id="brandRight"></div>
   </div>
 
@@ -628,9 +635,9 @@
         </div>
         <div class="group-block" style="margin-top:16px;">
           <h3>🗓️ 월별 출결 확인서</h3>
-          <p class="hint">나이스 <b>'개인별 출결 현황'</b>을 <b>한 달 기간 · 우리 반 전체</b>로 뽑은 PDF를 올리면, 출결 기록이 있는 학생에게만 <b>자기 것만</b> 보내요 (개근 학생은 안 감). 학생이 확인하고 서명하면 오른쪽 위에 서명이 찍혀요.</p>
+          <p class="hint">나이스 <b>'개인별 출결 현황'</b>을 <b>학생 한 명씩 · 한 달 기간</b>으로 뽑은 PDF를 올리면, 그 <b>원본 그대로</b> 해당 학생에게 보내요 (여러 파일을 한 번에 골라도 돼요). 학생이 확인하고 서명하면 원본 오른쪽 위에 서명이 찍혀요.</p>
           <label class="primary-btn" style="display:block; text-align:center; margin-top:0; cursor:pointer;">📤 개인별 출결 현황 PDF 올리기
-            <input type="file" id="arUpload" accept="application/pdf,.pdf" style="display:none;"></label>
+            <input type="file" id="arUpload" accept="application/pdf,.pdf" multiple style="display:none;"></label>
           <p class="error-msg" id="arErr"></p>
           <div id="arTList" style="margin-top:12px;"><p class="hint">불러오는 중...</p></div>
         </div>
@@ -6352,7 +6359,7 @@ function arOpen(r){
     <div class="ar-bar"><h3>🗓️ ${arMonthLabel(r.month)} 출결 현황${isT ? ` · ${Number(r.num)}번 ${yajaEsc(r.name)}` : ""}</h3>
       ${isT ? `<button class="link-btn" id="arPrintOne">🖨 인쇄</button><button class="link-btn" id="arDel" style="color:var(--danger);">삭제</button>` : ""}
       <button class="link-btn" id="arClose" style="font-size:15px;">닫기 ✕</button></div>
-    <div class="ar-fit" id="arFit">${arPageHtml(r)}</div>
+    <div class="ar-fit" id="arFit">${r.hasPdf ? `<p class="hint" style="text-align:center; padding:30px 0;">원본을 불러오는 중...</p>` : arPageHtml(r)}</div>
     <div class="ar-sum"><b style="display:block; margin-bottom:4px;">📌 출결 내역 (크게 보기)</b>
       ${(r.rows || []).map(x => `<div>${yajaEsc(x.date)} · <b>${yajaEsc(x.kind)}</b>${x.periods ? ` · ${yajaEsc(x.periods)}` : ""}${x.reason ? ` · ${yajaEsc(x.reason)}` : ""}</div>`).join("")}</div>
     ${!isT && !signed ? `<div style="margin-top:16px;">
@@ -6366,8 +6373,27 @@ function arOpen(r){
     ${isT && !signed ? `<p class="hint" style="margin-top:12px;">⏳ 아직 서명하지 않았어요.</p>` : ""}
   </div>`;
   document.body.appendChild(ov);
-  const fit = document.getElementById("arFit"); arFit(fit);
-  const onResize = () => arFit(fit); window.addEventListener("resize", onResize);
+  const fit = document.getElementById("arFit");
+  let onResize = () => arFit(fit);
+  if(r.hasPdf){
+    let lastW = 0;
+    const draw = async () => {
+      const w = fit.clientWidth; if(!w || w === lastW) return; lastW = w;
+      try{
+        const pages = await arRenderOriginal(r, w, Math.min(3, (window.devicePixelRatio || 1) * 1.5));
+        fit.style.height = "auto"; fit.innerHTML = "";
+        pages.forEach((pg, k) => {
+          const el = document.createElement("div"); el.className = "ar-opage";
+          pg.cv.style.width = "100%"; pg.cv.style.display = "block"; el.appendChild(pg.cv);
+          if(k === 0) el.insertAdjacentHTML("beforeend", arSignBoxHtml(r, w / pg.w, "px"));
+          fit.appendChild(el);
+        });
+      }catch(e){ console.error(e); fit.innerHTML = `<p class="hint" style="text-align:center;">원본을 열지 못했어요 (${yajaEsc(e.code || e.message || "")}). <button class="link-btn" id="arRetry">다시 시도</button></p>`; lastW = 0;
+        const rb = document.getElementById("arRetry"); if(rb) rb.onclick = draw; }
+    };
+    draw(); let t = null; onResize = () => { clearTimeout(t); t = setTimeout(draw, 300); };
+  } else arFit(fit);
+  window.addEventListener("resize", onResize);
   const close = () => { window.removeEventListener("resize", onResize); ov.remove(); };
   document.getElementById("arClose").onclick = close;
   ov.addEventListener("click", e => { if(e.target === ov) close(); });
@@ -6375,7 +6401,7 @@ function arOpen(r){
     document.getElementById("arPrintOne").onclick = () => arPrint([r]);
     document.getElementById("arDel").onclick = async () => {
       if(!confirm(`${r.name} 학생의 ${arMonthLabel(r.month)} 출결 확인서를 지울까요?${signed ? " (서명도 함께 지워져요)" : ""}`)) return;
-      try{ await db.collection("attReports").doc(r.id).delete(); close(); arRenderTeacherList(); }catch(e){ alert("지우지 못했어요: " + (e.code || e.message)); }
+      try{ await db.collection("attReports").doc(r.id).delete(); await db.collection("attReportFiles").doc(r.id).delete().catch(() => {}); close(); arRenderTeacherList(); }catch(e){ alert("지우지 못했어요: " + (e.code || e.message)); }
     };
   }
   if(!isT && !signed) arBindPad(r, close);
@@ -6412,14 +6438,27 @@ function arBindPad(r, close){
     }catch(e){ console.error(e); err.textContent = "제출하지 못했어요. 다시 시도해주세요."; err.style.display = "block"; btn.disabled = false; btn.textContent = "확인했어요 · 서명 제출"; }
   };
 }
-function arPrint(list){
+async function arPrint(list){
   let box = document.getElementById("arPrint");
   if(!box){ box = document.createElement("div"); box.id = "arPrint"; document.body.appendChild(box); }
-  box.innerHTML = list.map(arPageHtml).join("");
+  box.innerHTML = "";
+  const PRINT_MM = 190; // 인쇄 폭 (A4 210mm에서 여백 뺀 만큼)
+  for(const r of list){
+    if(!r.hasPdf){ box.insertAdjacentHTML("beforeend", arPageHtml(r)); continue; }
+    try{
+      const pages = await arRenderOriginal(r, 794, 2.2);
+      pages.forEach((pg, k) => {
+        const el = document.createElement("div"); el.className = "ar-opage ar-oprint"; el.style.width = PRINT_MM + "mm";
+        el.innerHTML = `<img src="${pg.cv.toDataURL("image/png")}" style="width:100%; display:block;">`;
+        if(k === 0) el.insertAdjacentHTML("beforeend", arSignBoxHtml(r, PRINT_MM / pg.w, "mm"));
+        box.appendChild(el);
+      });
+    }catch(e){ console.error(e); alert(`${r.name} 학생 원본을 불러오지 못했어요.`); }
+  }
   document.body.classList.add("ar-printing");
   const done = () => { document.body.classList.remove("ar-printing"); window.removeEventListener("afterprint", done); };
   window.addEventListener("afterprint", done);
-  setTimeout(() => { window.print(); setTimeout(done, 1500); }, 300);
+  setTimeout(() => { window.print(); setTimeout(done, 1500); }, 400);
 }
 
 /* ---------- 학생 ---------- */
@@ -6444,7 +6483,7 @@ function arSetupTeacher(){
   const inp = document.getElementById("arUpload");
   if(!inp.dataset.bound){
     inp.dataset.bound = "1";
-    inp.addEventListener("change", async () => { const f = inp.files[0]; inp.value = ""; if(f) await arHandleUpload(f); });
+    inp.addEventListener("change", async () => { const fs = [...inp.files]; inp.value = ""; if(fs.length) await arHandleUpload(fs); });
   }
   arRenderTeacherList();
 }
@@ -6478,44 +6517,92 @@ async function arRenderTeacherList(){
     }catch(e){ alert("보내지 못했어요: " + (e.code || e.message)); }
   });
 }
-async function arHandleUpload(file){
+const AR_MAX_PDF = 700 * 1024;
+function arB64(buf){ const u = new Uint8Array(buf); let s = ""; for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+function arUnB64(b){ const s = atob(b), u = new Uint8Array(s.length); for(let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+function arHash(str){ let h = 2166136261; for(let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + "_" + str.length; }
+// 원본 PDF는 목록이 무거워지지 않게 따로 저장: attReportFiles/{같은 id} = { uid, pdfData }
+async function arLoadPdf(r){
+  if(r._pdf) return r._pdf;
+  const d = await slowGuard(db.collection("attReportFiles").doc(r.id).get(), 20000);
+  if(!d.exists) throw new Error("원본 파일이 없어요");
+  return r._pdf = d.data().pdfData;
+}
+async function arHandleUpload(files){
   const err = document.getElementById("arErr"); err.style.display = "none";
-  const fail = m => { err.textContent = m; err.style.display = "block"; };
-  let parsed;
-  try{ parsed = await arParsePdf(file); }catch(e){ console.error(e); return fail(e.message || "PDF를 읽지 못했어요."); }
-  if(!parsed.rows.length) return fail("PDF에서 출결 기록을 찾지 못했어요. 나이스 '개인별 출결 현황' PDF가 맞는지 확인해주세요.");
+  const fail = m => { err.textContent = m; err.style.display = "block"; err.style.whiteSpace = "pre-line"; };
   const roster = await cdLoadRoster();
-  const byKey = {}, unmatched = [];
-  parsed.rows.forEach(x => {
-    const st = roster.find(s => Number(s.num) === Number(x.num) && s.name === x.name.replace(/\s/g, ""));
-    if(!st){ if(!unmatched.includes(`${x.num}번 ${x.name}`)) unmatched.push(`${x.num}번 ${x.name}`); return; }
-    const m = x.date.slice(0, 4) + "-" + x.date.slice(5, 7), key = m + "_" + st.uid;
-    (byKey[key] = byKey[key] || { st, m, grade: x.grade, dept: x.dept, ban: x.ban, rows: [] }).rows.push({ date: x.date, kind: x.kind, periods: x.periods, reason: x.reason });
-  });
+  const ok = [], bad = [];
+  for(const file of files){
+    try{
+      if(file.size > AR_MAX_PDF){ bad.push(`${file.name}: 파일이 너무 커요`); continue; }
+      const buf = await file.arrayBuffer();
+      const parsed = await arParsePdf(new Blob([buf]));
+      if(!parsed.rows.length){ bad.push(`${file.name}: 출결 기록을 찾지 못했어요`); continue; }
+      const people = [...new Set(parsed.rows.map(x => `${Number(x.num)}|${x.name.replace(/\s/g, "")}`))];
+      if(people.length > 1){ bad.push(`${file.name}: 학생이 ${people.length}명 들어 있어요 (한 명씩 뽑아 주세요)`); continue; }
+      const months = [...new Set(parsed.rows.map(x => x.date.slice(0, 4) + "-" + x.date.slice(5, 7)))];
+      if(months.length > 1){ bad.push(`${file.name}: 여러 달이 섞여 있어요 (한 달씩 뽑아 주세요)`); continue; }
+      const x = parsed.rows[0];
+      const st = roster.find(s => Number(s.num) === Number(x.num) && s.name === x.name.replace(/\s/g, ""));
+      if(!st){ bad.push(`${file.name}: ${x.num}번 ${x.name} — 명단과 번호·이름이 안 맞아요`); continue; }
+      const data = arB64(buf);
+      ok.push({ file, st, m: months[0], parsed, data, hash: arHash(data) });
+    }catch(e){ console.error(e); bad.push(`${file.name}: ${e.message || "읽지 못했어요"}`); }
+  }
+  if(!ok.length) return fail("올릴 수 있는 파일이 없어요.\n" + bad.join("\n"));
+  const byKey = {}; ok.forEach(o => byKey[o.m + "_" + o.st.uid] = o); // 같은 학생·같은 달을 두 번 골랐으면 마지막 것
   const keys = Object.keys(byKey);
-  if(!keys.length) return fail(`명단과 맞는 학생이 없어요: ${unmatched.join(", ")}`);
-  const months = [...new Set(keys.map(k => byKey[k].m))].sort();
-  // 이미 올린 것과 비교
   const existing = {}; await Promise.all(keys.map(async k => { const d = await db.collection("attReports").doc(k).get(); if(d.exists) existing[k] = d.data(); }));
-  const same = k => existing[k] && JSON.stringify(existing[k].rows) === JSON.stringify(byKey[k].rows);
-  const toWrite = keys.filter(k => !same(k)), resign = toWrite.filter(k => existing[k] && existing[k].signedAt);
-  if(!toWrite.length) return alert("이미 똑같은 내용으로 올라가 있어요.");
-  const msg = months.map(m => `${arMonthLabel(m)}: ` + keys.filter(k => byKey[k].m === m).map(k => `${byKey[k].st.num} ${byKey[k].st.name}(${byKey[k].rows.length}건)`).join(", ")).join("\n")
-    + (unmatched.length ? `\n\n⚠ 명단과 이름·번호가 안 맞아 빠지는 학생: ${unmatched.join(", ")}` : "")
-    + (resign.length ? `\n\n⚠ 이미 서명한 ${resign.length}명은 내용이 바뀌어서 서명을 다시 받아요.` : "")
+  const toWrite = keys.filter(k => !(existing[k] && existing[k].pdfHash === byKey[k].hash));
+  const resign = toWrite.filter(k => existing[k] && existing[k].signedAt);
+  if(!toWrite.length) return alert("이미 똑같은 파일로 올라가 있어요." + (bad.length ? "\n\n⚠ 빠진 파일:\n" + bad.join("\n") : ""));
+  const msg = toWrite.map(k => `${arMonthLabel(byKey[k].m)} · ${byKey[k].st.num}번 ${byKey[k].st.name} (${byKey[k].parsed.rows.length}건)`).join("\n")
+    + (bad.length ? `\n\n⚠ 빠지는 파일:\n${bad.join("\n")}` : "")
+    + (resign.length ? `\n\n⚠ 이미 서명한 ${resign.length}명은 파일이 바뀌어서 서명을 다시 받아요.` : "")
     + `\n\n${toWrite.length}명에게 보내고 대화로 알릴까요?`;
   if(!confirm(msg)) return;
   try{
-    const batch = db.batch(), ts = firebase.firestore.FieldValue.serverTimestamp();
-    toWrite.forEach(k => {
-      const v = byKey[k];
-      batch.set(db.collection("attReports").doc(k), { uid: v.st.uid, num: Number(v.st.num), name: v.st.name, grade: v.grade, dept: v.dept, ban: v.ban,
-        month: v.m, period: arPeriodOf(v.m), issued: parsed.issued || "", rows: v.rows, createdAt: ts, signature: null, signedAt: null });
-      chAddToBatch(batch, v.st.uid, `📋 ${arMonthLabel(v.m)} 출결 현황이 올라왔어요.\n'출결관리' 탭 맨 위에서 확인하고 서명해 주세요.`);
-    });
-    await batch.commit();
-    alert(`${toWrite.length}명에게 보냈어요.`); arRenderTeacherList();
+    const ts = firebase.firestore.FieldValue.serverTimestamp();
+    for(let i = 0; i < toWrite.length; i += 6){ // 한 번에 너무 크지 않게 나눠서 저장
+      const batch = db.batch();
+      toWrite.slice(i, i + 6).forEach(k => {
+        const v = byKey[k], x = v.parsed.rows[0];
+        batch.set(db.collection("attReportFiles").doc(k), { uid: v.st.uid, pdfData: v.data });
+        batch.set(db.collection("attReports").doc(k), { uid: v.st.uid, num: Number(v.st.num), name: v.st.name, grade: x.grade, dept: x.dept, ban: x.ban,
+          month: v.m, period: v.parsed.period || arPeriodOf(v.m), issued: v.parsed.issued || "",
+          rows: v.parsed.rows.map(r => ({ date: r.date, kind: r.kind, periods: r.periods, reason: r.reason })),
+          hasPdf: true, pdfHash: v.hash, createdAt: ts, signature: null, signedAt: null });
+        chAddToBatch(batch, v.st.uid, `📋 ${arMonthLabel(v.m)} 출결 현황이 올라왔어요.\n'출결관리' 탭 맨 위에서 확인하고 서명해 주세요.`);
+      });
+      await batch.commit();
+    }
+    alert(`${toWrite.length}명에게 보냈어요.` + (bad.length ? `\n\n⚠ 빠진 파일 ${bad.length}개는 다시 확인해 주세요:\n${bad.join("\n")}` : ""));
+    arRenderTeacherList();
   }catch(e){ console.error(e); fail("올리지 못했어요: " + (e.code || e.message) + " (보안 규칙이 배포됐는지 확인해주세요)"); }
+}
+
+// 원본 PDF 그리기 + 오른쪽 위 서명 칸 (PDF 좌표, A4 595×842pt 기준: 날짜 아래 오른쪽 여백)
+const AR_SIGN_BOX = { right: 38, top: 50, w: 138, h: 48 };
+function arSignBoxHtml(r, k, unit){ // k: pt → unit 배율
+  const signed = r.signature && r.signedAt, sd = signed ? new Date(chMs(r.signedAt)) : null;
+  const f = v => (v * k).toFixed(2) + unit;
+  const src = signed && /^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(r.signature) ? r.signature : "";
+  return `<div class="ar-osign" style="right:${f(AR_SIGN_BOX.right)}; top:${f(AR_SIGN_BOX.top)}; width:${f(AR_SIGN_BOX.w)}; height:${f(AR_SIGN_BOX.h)}; font-size:${f(6.5)};">
+    <span class="lb">학생 확인</span>${signed ? `<img src="${src}" alt="서명"><span class="dt">${sd.getFullYear()}.${String(sd.getMonth() + 1).padStart(2, "0")}.${String(sd.getDate()).padStart(2, "0")}.</span>` : `<span class="ph">(서명)</span>`}</div>`;
+}
+async function arRenderOriginal(r, cssWidth, ratio){
+  const pdfjs = await lsLoadPdfJs();
+  const doc = await pdfjs.getDocument({ data: arUnB64(await arLoadPdf(r)) }).promise;
+  const pages = [];
+  for(let pn = 1; pn <= doc.numPages; pn++){
+    const page = await doc.getPage(pn), base = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: (cssWidth / base.width) * ratio });
+    const cv = document.createElement("canvas"); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+    await page.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+    pages.push({ cv, w: base.width, h: base.height });
+  }
+  return pages;
 }
 
 /* =========================================================
