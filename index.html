@@ -482,7 +482,7 @@
 <div class="wrap">
 
   <div class="brand">
-    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1203-3</span></h1>
+    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1203-4</span></h1>
     <div id="brandRight"></div>
   </div>
 
@@ -4701,7 +4701,9 @@ function lsFindCues(x, sr){
     if(s - prevEnd >= 40 && e - s >= 1.5){ q1 = e; break; }
     prevEnd = e;
   }
-  const gaps = sil.filter(([s, e]) => s >= q1 && e - s >= 4); // 문항 사이 답 쓰는 시간
+  // 안내 방송이 짧아 40초 넘게 이어지는 구간이 없는 음성(예: 2024.10): 처음 나오는 6초 이상 긴 무음 뒤를 1번으로
+  if(!q1){ const lg = sil.find(([s, e]) => e < 240 && e - s >= 6); if(lg) q1 = lg[1]; }
+  const gaps = sil.filter(([s, e]) => s >= q1 && e - s >= 3.5); // 문항 사이 답 쓰는 시간 (3.5초 이상)
   const cues = [q1, ...gaps.slice(0, 15).map(g => g[1])];
   const r1 = v => Math.round(v * 10) / 10;
   return { cues: cues.map(r1), gaps: gaps.flatMap(g => [r1(g[0]), r1(g[1])]) };
