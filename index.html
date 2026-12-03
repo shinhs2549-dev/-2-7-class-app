@@ -482,7 +482,7 @@
 <div class="wrap">
 
   <div class="brand">
-    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1203-2</span></h1>
+    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1203-3</span></h1>
     <div id="brandRight"></div>
   </div>
 
@@ -880,6 +880,19 @@
 
       <!-- 담임용 -->
       <div id="counselTeacherView" style="display:none;">
+        <div class="group-block">
+          <h3>📌 상담 잡기 <span class="hint" style="font-weight:400;">(담임이 직접)</span></h3>
+          <p class="hint">학생 신청 없이 선생님이 바로 상담을 잡아요. 바로 확정되고 학생에게 알림이 가요.</p>
+          <div class="field"><label>학생</label><select id="ctNewStudent"></select></div>
+          <div class="field"><label>날짜</label><input type="date" id="ctNewDate"></div>
+          <div class="field"><label>시간</label><div id="ctNewSlots" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+            <input type="time" id="ctNewTime" style="display:none; margin-top:8px; padding:9px; border:1px solid var(--line); border-radius:6px;"></div>
+          <div class="field"><label>주제</label>
+            <select id="ctNewTopic"><option>진로</option><option>성적</option><option>교우관계</option><option>생활</option><option>출결</option><option>기타</option></select></div>
+          <div class="field" style="margin-bottom:0;"><label>학생에게 한마디 (선택)</label><input type="text" id="ctNewMsg" placeholder="예: 지난 시험 이야기 잠깐 하자"></div>
+          <button class="primary-btn" id="ctNewBtn">상담 잡고 학생에게 알리기</button>
+          <p class="error-msg" id="ctNewErr"></p>
+        </div>
         <div class="group-block">
           <h3>⏳ 확인 대기</h3>
           <div id="ctPending"></div>
@@ -3431,15 +3444,17 @@ async function renderMyCounsels(){
       .sort((a,b) => a.date === b.date ? slotOrder(b.slot) - slotOrder(a.slot) : (a.date < b.date ? 1 : -1))
       .slice(0, 15);
     if(list.length === 0){ box.innerHTML = ""; return; }
-    box.innerHTML = `<div style="font-size:13px; font-weight:600; margin:6px 0 8px;">내 상담 신청</div>` + list.map(c => {
+    box.innerHTML = `<div style="font-size:13px; font-weight:600; margin:6px 0 8px;">내 상담</div>` + list.map(c => {
       const st = COUNSEL_STATUS[c.status] || COUNSEL_STATUS.pending;
-      const canCancel = (c.status === "pending" || c.status === "confirmed") && c.date >= todayStr;
+      const canCancel = !c.byTeacher && (c.status === "pending" || c.status === "confirmed") && c.date >= todayStr;
       return `<div class="notice-card" style="border-left:4px solid ${st.color};">
         <div style="display:flex; justify-content:space-between; gap:8px;">
           <div class="notice-title" style="margin:0;">${fmtMD(c.date)}(${DOW_KO[dowOf(c.date)]}) ${yajaEsc(c.slotLabel)} · ${yajaEsc(c.topic)}</div>
           <span style="font-size:12px; font-weight:700; color:${st.color}; white-space:nowrap;">${st.text}</span>
         </div>
-        ${c.status === "declined" ? `<div class="notice-body" style="margin-top:4px; color:var(--danger);">선생님 사정으로 어려워요${c.declineReason ? " — " + yajaEsc(c.declineReason) : ""}. 다른 시간으로 다시 신청해주세요.</div>` : ""}
+        ${c.byTeacher ? `<div class="notice-body" style="margin-top:4px;">📌 선생님이 잡은 상담이에요${c.message ? ` — ${yajaEsc(c.message)}` : ""}${c.status === "confirmed" && c.date >= todayStr ? `<br><span style="font-size:12.5px; color:#8a8270;">시간이 안 되면 '대화'로 선생님께 알려주세요.</span>` : ""}</div>` : ""}
+        ${c.status === "declined" && c.byTeacher ? `<div class="notice-body" style="margin-top:4px; color:var(--danger);">취소된 상담이에요${c.declineReason ? " — " + yajaEsc(c.declineReason) : ""}.</div>` : ""}
+        ${c.status === "declined" && !c.byTeacher ? `<div class="notice-body" style="margin-top:4px; color:var(--danger);">선생님 사정으로 어려워요${c.declineReason ? " — " + yajaEsc(c.declineReason) : ""}. 다른 시간으로 다시 신청해주세요.</div>` : ""}
         ${canCancel ? `<button class="link-btn" style="margin-top:6px;" onclick="cancelMyCounsel('${c.id}')">신청 취소</button>` : ""}
       </div>`;
     }).join("");
@@ -3473,6 +3488,11 @@ async function setupTeacherCounsel(){
     document.getElementById("ctRecFilterStudent").addEventListener("change", renderRecordList);
     document.getElementById("ctRecFilterCategory").addEventListener("change", renderRecordList);
     document.getElementById("ctRecSaveBtn").addEventListener("click", saveCounselRecord);
+    document.getElementById("ctNewStudent").innerHTML = `<option value="">학생 고르기</option>` + opts;
+    const nd = document.getElementById("ctNewDate"); nd.value = yajaDateKey(new Date()); nd.min = yajaDateKey(new Date());
+    nd.addEventListener("change", renderTeacherNewSlots);
+    document.getElementById("ctNewBtn").addEventListener("click", createTeacherCounsel);
+    renderTeacherNewSlots();
     document.getElementById("ctRecResetBtn").addEventListener("click", resetRecordForm);
     resetRecordForm();
   }
@@ -3514,6 +3534,7 @@ async function renderTeacherCounsels(){
     const row = (c, past) => `
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 0; border-bottom:1px solid var(--line); font-size:13.5px;">
         <div><b>${fmtMD(c.date)}(${DOW_KO[dowOf(c.date)]}) ${yajaEsc(c.slotLabel)}</b> · ${Number(c.num) || ""}번 ${yajaEsc(c.name)} · ${yajaEsc(c.topic)}
+          ${c.byTeacher ? ` <span style="font-size:11px; color:var(--ochre);">📌 담임이 잡음</span>` : ""}
           ${recordedIds.has(c.id) ? ` <span style="font-size:11px; color:var(--forest-deep);">기록됨</span>` : ""}</div>
         <div style="display:flex; gap:10px; white-space:nowrap;">
           <button class="link-btn" onclick="openRecordFor('${c.id}')">기록</button>
@@ -3532,11 +3553,58 @@ async function renderTeacherCounsels(){
   }
 }
 
+// 담임이 직접 상담 잡기: 정해진 상담 시간 + 점심시간 + 직접 입력
+let ctNewSlot = null;
+async function renderTeacherNewSlots(){
+  const box = document.getElementById("ctNewSlots"), dateStr = document.getElementById("ctNewDate").value, timeEl = document.getElementById("ctNewTime");
+  ctNewSlot = null; timeEl.style.display = "none";
+  if(!dateStr){ box.innerHTML = ""; return; }
+  const dow = dowOf(dateStr);
+  let taken = {};
+  try{ const t = await db.collection("counselSlots").doc(dateStr).get(); taken = t.exists ? t.data() : {}; }catch(e){}
+  const opts = [...COUNSEL_SLOTS.filter(x => x.days.includes(dow)), { key: "lunch", label: "점심시간" }, { key: "custom", label: "직접 입력" }];
+  box.innerHTML = opts.map(x => `<button type="button" class="cs-slot" data-key="${x.key}" style="padding:9px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); font-family:inherit; font-size:13.5px; cursor:pointer;">${x.label}${taken[x.key] ? ` <span style="font-size:11px; color:var(--danger);">(다른 상담 있음)</span>` : ""}</button>`).join("");
+  box.querySelectorAll(".cs-slot").forEach(b => b.onclick = () => {
+    box.querySelectorAll(".cs-slot").forEach(o => { o.style.background = "#fff"; o.style.color = "var(--ink)"; o.style.borderColor = "var(--line)"; });
+    b.style.background = "var(--forest)"; b.style.color = "#fff"; b.style.borderColor = "var(--forest)";
+    ctNewSlot = b.dataset.key; timeEl.style.display = ctNewSlot === "custom" ? "" : "none";
+  });
+}
+async function createTeacherCounsel(){
+  const err = document.getElementById("ctNewErr"); err.style.display = "none";
+  const show = m => { err.textContent = m; err.style.display = "block"; };
+  const uid = document.getElementById("ctNewStudent").value, dateStr = document.getElementById("ctNewDate").value;
+  const st = ctStudents.find(x => x.uid === uid);
+  if(!st) return show("학생을 골라주세요.");
+  if(!dateStr || !ctNewSlot) return show("날짜와 시간을 골라주세요.");
+  let slot = ctNewSlot, slotLabel;
+  if(slot === "custom"){
+    const tm = document.getElementById("ctNewTime").value;
+    if(!tm) return show("시간을 입력해주세요.");
+    slot = "t" + tm.replace(":", ""); slotLabel = tm;
+  } else slotLabel = slot === "lunch" ? "점심시간" : COUNSEL_SLOTS.find(x => x.key === slot).label;
+  const dup = (window.__ctCounsels || []).find(c => c.date === dateStr && c.slot === slot && c.status === "confirmed");
+  if(dup && !confirm(`${fmtMD(dateStr)} ${slotLabel}에 이미 ${dup.num}번 ${dup.name} 상담이 있어요. 그래도 잡을까요?`)) return;
+  const topic = document.getElementById("ctNewTopic").value, message = document.getElementById("ctNewMsg").value.trim();
+  const btn = document.getElementById("ctNewBtn"); btn.disabled = true; btn.textContent = "잡는 중...";
+  try{
+    await db.collection("counsels").add({
+      studentUid: st.uid, num: st.num, name: st.name, date: dateStr, slot, slotLabel, topic, message,
+      status: "confirmed", byTeacher: true,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(), decidedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    });
+    document.getElementById("ctNewMsg").value = ""; document.getElementById("ctNewStudent").value = "";
+    await renderTeacherNewSlots(); await renderTeacherCounsels();
+    alert(`${st.num}번 ${st.name} · ${fmtMD(dateStr)}(${DOW_KO[dowOf(dateStr)]}) ${slotLabel} 상담을 잡았어요. 학생에게 알림이 가요.`);
+  }catch(e){ console.error(e); show("잡지 못했어요: " + (e.code || e.message) + " (보안 규칙이 배포됐는지 확인해주세요)"); }
+  finally{ btn.disabled = false; btn.textContent = "상담 잡고 학생에게 알리기"; }
+}
+
 async function decideCounsel(id, status){
   const c = (window.__ctCounsels || []).find(x => x.id === id);
   let declineReason = "";
   if(status === "declined"){
-    const r = prompt(`${c ? `${Number(c.num) || ""}번 ${c.name} · ${fmtMD(c.date)} ${c.slotLabel}\n` : ""}학생에게 '어렵다'는 알림이 가요. 짧은 사유가 있으면 적어주세요 (비워도 돼요).`);
+    const r = prompt(`${c ? `${Number(c.num) || ""}번 ${c.name} · ${fmtMD(c.date)} ${c.slotLabel}\n` : ""}${c && c.byTeacher ? "학생에게 '상담이 취소됐다'는 알림이 가요." : "학생에게 '어렵다'는 알림이 가요."} 짧은 사유가 있으면 적어주세요 (비워도 돼요).`);
     if(r === null) return;
     declineReason = r.trim();
   }
