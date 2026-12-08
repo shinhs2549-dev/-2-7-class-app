@@ -482,7 +482,7 @@
 <div class="wrap">
 
   <div class="brand">
-    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1203-4</span></h1>
+    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1208-1</span></h1>
     <div id="brandRight"></div>
   </div>
 
@@ -1983,7 +1983,7 @@ function subscribeMyAbsences(){
         homeSelf: { on:false, detail:"" },
         etc: { on:false, detail:"" },
       },
-      checked: false, doneAt: "", autoQr: false,
+      checked: false, doneAt: "", autoQr: false, noQr: false,
     };
   }
   function defaultState(){
@@ -2021,6 +2021,7 @@ function subscribeMyAbsences(){
           nd.checked = !!d.checked;
           nd.doneAt = typeof d.doneAt === "string" ? d.doneAt : "";
           nd.autoQr = !!d.autoQr;
+          nd.noQr = !!d.noQr;
         }
         return nd;
       });
@@ -2036,7 +2037,7 @@ function subscribeMyAbsences(){
 
   /* ---------- 야자 연동 ----------
      1) 야자 신청 → 계획서 '학교 자기주도학습' 자동 채움 (빼는 건 안 함)
-     2) 야자 QR 기록 → 그날 '계획대로 공부했음' 자동 인증 / QR 없으면 직접 체크 불가 */
+     2) 야자 QR 기록 → 그날 '계획대로 공부했음' 자동 인증 / QR 없어도 직접 체크 가능 (담임 화면에 'QR 없이 체크' 표시) */
   async function spLoadYaja(monday){
     const end = new Date(monday); end.setDate(end.getDate()+6);
     const startStr = isoKey(monday), endStr = isoKey(end);
@@ -2236,6 +2237,7 @@ function subscribeMyAbsences(){
         badge = `<span class="sp-badge open">결과체크 가능</span>`;
       }
       if(day.checked && day.autoQr && !notYetOpen) badge = `<span class="sp-badge done">완료 · QR 인증</span>`;
+      if(day.checked && day.noQr && !notYetOpen) badge = `<span class="sp-badge done">완료</span> <span class="sp-badge open">QR 없이 체크</span>`;
       const timeDoneHtml = day.checked && !day.autoQr
         ? `<div class="sp-time-done">완료 시각 <input type="time" data-idx="${idx}" value="${spEscapeHtml(day.doneAt)}" ${(!canCheck)?"disabled":""}/></div>`
         : "";
@@ -2324,16 +2326,18 @@ function subscribeMyAbsences(){
         if(cb.classList.contains("disabled")) return;
         const idx = Number(cb.dataset.idx);
         const day = spState.days[idx];
+        let noQr = false;
         if(!day.checked){
           const r = spSchoolCheck(monday, idx);
           if(r && !r.ok){
             const bad = r.items.filter(i => i.st === "miss" || i.st === "wait").map(i => i.label).join(", ");
-            alert(`학교 자습(${bad})은 야자 QR 출석 기록이 있어야 체크할 수 있어요.\n출석했는데 기록이 없다면 선생님께 말씀드려주세요.`);
-            return;
+            if(!confirm(`학교 자습(${bad})의 야자 QR 출석 기록이 없어요.\nQR 없이도 했다고 체크할까요? (선생님 화면에 'QR 없이 체크'로 보여요)`)) return;
+            noQr = true;
           }
         }
         day.checked = !day.checked;
         day.autoQr = false;
+        day.noQr = day.checked && noQr;
         day.doneAt = day.checked ? nowTimeStr() : "";
         spUpdateScores(); spSaveWeek(); spRender();
       });
