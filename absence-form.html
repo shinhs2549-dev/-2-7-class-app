@@ -59,6 +59,13 @@
     <a href="index.html" style="font-size:13px; color:var(--forest); text-decoration:none;">← 학급 앱</a>
     <h1 id="pageTitle">✍️ 결석 신고서 작성</h1>
     <p class="sub" id="pageSub">담임 선생님이 직접 결석 신고서를 작성하거나, 제출된 결석계를 고칠 수 있어요. 오른쪽 양식에 바로 반영돼요.</p>
+    <div class="card" id="batchCard" style="display:none;">
+      <h3>🔁 예전 결석계 양식 다시 만들기</h3>
+      <p class="hint" style="margin:0 0 8px;">양식 글자 위치를 고치기 전(1쪽 날짜: 10/13 이전, 의견서 날짜: 11/9 이전)에 서명한 결석계를 지금 기준으로 다시 만들어요. 학부모 서명은 예전 서명본에서 잘라 같은 자리에 넣고, 원본 서명본은 따로 보관돼요.</p>
+      <div id="batchList" style="font-size:13.5px;"></div>
+      <div class="row" style="margin-top:8px;"><button class="btn" id="batchRun" style="width:auto; padding:10px 18px;">선택한 결석계 다시 만들기</button>
+        <span class="hint" id="batchMsg"></span></div>
+    </div>
     <div class="grid">
       <div class="side">
         <div class="card">
@@ -166,6 +173,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
 <script>
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyBars-AalN-eZKCjGIOgOqkQ9oCHyDSLqU",
@@ -192,6 +200,36 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&am
 const dkey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const tsDate = t => !t ? null : t.toDate ? t.toDate() : new Date(t);
 let roster = [], orig = null, oldSig = "", sigDirty = false, sigCtx = null;
+// 예전 서명본에서 잘라낸 학부모 서명 { p1, p2 } — 서명 자리는 9/15 이후 그대로라 같은 자리에 다시 붙이면 딱 맞음
+let cropSig = null;
+const SIG_BOX = { p1: { x:790, y:748, w:110, h:48 }, p2: { x:600, y:983, w:80, h:38 } };
+// 양식 글자 위치를 고친 시각 (이전에 서명한 결석계는 날짜 칸이 어긋나 있음, 캐시 여유 6시간)
+const FIX_P1 = new Date("2026-10-13T14:38:00+09:00"), FIX_P2 = new Date("2026-11-09T16:58:00+09:00");
+function misaligned(a){
+  const t = tsDate(a.signedAt); if(!t || a.editedImages) return "";
+  const r = [];
+  if(t < FIX_P1) r.push("1쪽 날짜");
+  if(t < FIX_P2 && (a.evidenceTypes || []).includes("학부모의견서") && (a.imageUrls || []).length > 1) r.push("의견서 날짜");
+  return r.join(", ");
+}
+async function fetchPng(url){
+  const fn = firebase.app().functions("asia-northeast3").httpsCallable("absImageBytes");
+  const res = await fn({ path: url });
+  const im = new Image(); im.src = "data:image/png;base64," + res.data.b64; await im.decode(); return im;
+}
+function cropFrom(im, b){
+  const k = im.naturalWidth / 992, c = document.createElement("canvas");
+  c.width = Math.round(b.w * k); c.height = Math.round(b.h * k);
+  c.getContext("2d").drawImage(im, b.x * k, b.y * k, b.w * k, b.h * k, 0, 0, c.width, c.height);
+  return c.toDataURL("image/png");
+}
+async function loadCrop(a){
+  const src = (a.origImageUrls && a.origImageUrls.length ? a.origImageUrls : a.imageUrls) || [];
+  if(!src.length) return null;
+  const out = { p1: cropFrom(await fetchPng(src[0]), SIG_BOX.p1) };
+  if(src[1]) out.p2 = cropFrom(await fetchPng(src[1]), SIG_BOX.p2);
+  return out;
+}
 
 function showMsg(t){ $("loading").textContent = t; $("loading").style.display = "block"; $("app").style.display = "none"; }
 
@@ -212,6 +250,7 @@ auth.onAuthStateChanged(async user => {
       if(Number(cfg.classNo) !== 7){ $("p1BanFix").textContent = cfg.classNo; $("p1BanFix").style.display = "block"; }
     }
     buildForm();
+    if(params.get("batch") === "1"){ await setupBatch(); return; }
     if(editId){
       const d = await db.collection("absences").doc(editId).get();
       if(!d.exists){ showMsg("결석계를 찾을 수 없어요."); return; }
@@ -233,7 +272,7 @@ function buildForm(){
   $("fStudent").innerHTML = `<option value="">학생 고르기</option>` + roster.map(s => `<option value="${s.uid}">${Number(s.num) || ""}번 ${esc(s.name)}</option>`).join("");
   $("fEvidence").innerHTML = EVIDENCE.map(v => `<label><input type="checkbox" value="${v}"> ${v}</label>`).join("");
   document.querySelectorAll("#app input, #app select, #app textarea").forEach(el => el.addEventListener(el.type === "text" || el.tagName === "TEXTAREA" ? "input" : "change", render));
-  $("sigClear").onclick = () => { sigCtx.clearRect(0, 0, $("sig").width, $("sig").height); sigDirty = false; oldSig = ""; $("sigOld").style.display = "none"; render(); };
+  $("sigClear").onclick = () => { sigCtx.clearRect(0, 0, $("sig").width, $("sig").height); sigDirty = false; oldSig = ""; cropSig = null; $("sigOld").style.display = "none"; render(); };
   $("saveBtn").onclick = () => save(false);
   $("linkBtn").onclick = () => save(true);
   $("printBtn").onclick = () => window.print();
@@ -263,10 +302,20 @@ function fillFrom(a){
   $("linkBtn").style.display = a.status === "submitted" ? "none" : "";
   $("linkBtn").textContent = "저장하고 학부모 서명 링크 복사";
   $("delBtn").style.display = "";
+  cropSig = a.sigCrop1 ? { p1: a.sigCrop1, p2: a.sigCrop2 || "" } : null;
   if(a.status === "submitted"){
     $("regenBox").style.display = "";
-    if(oldSig){ $("regenHint").textContent = "학부모 서명이 저장돼 있어서, 새 양식에도 그대로 들어가요. 원본 서명본은 따로 보관돼요."; $("fRegen").checked = true; }
-    else { $("regenHint").textContent = "이 결석계는 학부모 서명이 원본 그림에만 있어서, 새로 만들면 서명란이 비어요(위 칸에 서명을 새로 받으면 들어가요). 체크하지 않으면 내용만 고치고 원본 서명본은 그대로 둬요."; $("fRegen").checked = false; }
+    if(cropSig){ $("regenHint").textContent = "예전 서명본에서 잘라 둔 학부모 서명을 같은 자리에 넣어요."; $("fRegen").checked = false; }
+    else if(oldSig){ $("regenHint").textContent = "학부모 서명이 저장돼 있어서, 새 양식에도 그대로 들어가요. 원본 서명본은 따로 보관돼요."; $("fRegen").checked = true; }
+    else if((a.imageUrls || []).length){
+      $("regenHint").textContent = "학부모 서명을 예전 서명본에서 불러오는 중...";
+      $("fRegen").checked = false;
+      loadCrop(a).then(c => { if(orig !== a) return; cropSig = c; const bad = misaligned(a);
+        $("regenHint").textContent = "예전 서명본에서 학부모 서명을 잘라 같은 자리에 넣고, 글자 위치는 지금 양식 기준으로 맞춰요. 원본 서명본은 따로 보관돼요." + (bad ? ` (이 결석계는 ${bad} 칸이 어긋나 있어요)` : "");
+        if(bad) $("fRegen").checked = true; render(); })
+        .catch(e => { console.error(e); $("regenHint").textContent = "예전 서명을 불러오지 못했어요 (" + (e.code || e.message) + ") — 서버 함수(absImageBytes)를 배포했는지 확인해주세요. 새로 만들면 서명란이 비어요."; });
+    }
+    else { $("regenHint").textContent = "서명본 그림이 없어요. 새로 만들면 서명란이 비어요."; $("fRegen").checked = false; }
   }
   if(oldSig){ $("sigOld").textContent = "저장된 학부모 서명을 쓰고 있어요. 새로 그리면 바뀌어요."; $("sigOld").style.display = "block"; }
   $("saveHint").textContent = a.status === "submitted" ? "" : "학부모가 아직 서명하지 않았어요. 고친 내용으로 학부모 서명 링크가 열려요.";
@@ -312,8 +361,11 @@ function render(){
     set("p2Reason", v.parentOpinion); set("p2SubmitMonth", sub && sub.m); set("p2SubmitDay", sub && sub.d);
     set("p2ParentName", v.parentName); set("p2Relation", v.relation);
   }
-  const sig = currentSig();
-  ["p1Sig", "p2Sig"].forEach(id => { if(sig){ $(id).src = sig; $(id).style.display = ""; } else { $(id).removeAttribute("src"); $(id).style.display = "none"; } });
+  const sig = currentSig(), useCrop = !sigDirty && cropSig;
+  ["p1Sig", "p2Sig"].forEach(id => {
+    const src = useCrop ? cropSig[id === "p1Sig" ? "p1" : "p2"] : sig;
+    $(id).style.objectFit = useCrop ? "fill" : "contain";
+    if(src){ $(id).src = src; $(id).style.display = ""; } else { $(id).removeAttribute("src"); $(id).style.display = "none"; } });
   scaleAll();
 }
 function scaleAll(){
@@ -350,6 +402,62 @@ function currentSig(){
   return oldSig;
 }
 
+// ---- 예전 결석계 한꺼번에 다시 만들기 (?batch=1) ----
+async function setupBatch(){
+  $("pageTitle").textContent = "🔁 예전 결석계 양식 다시 만들기";
+  $("pageSub").textContent = "";
+  document.querySelector(".grid > .side").style.display = "none";
+  $("batchCard").style.display = "";
+  $("loading").style.display = "none"; $("app").style.display = "block";
+  initSig();
+  const snap = await db.collection("absences").where("status", "==", "submitted").get();
+  const list = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(a => (a.imageUrls || []).length && a.name !== "테스트" && Number(a.num) !== 31)
+    .sort((x, y) => x.startDate < y.startDate ? -1 : 1);
+  $("batchList").innerHTML = list.map(a => { const bad = misaligned(a);
+    return `<label style="display:flex; gap:8px; align-items:center; padding:5px 0; border-top:1px solid var(--line);">
+      <input type="checkbox" data-id="${a.id}" ${bad ? "checked" : ""}>
+      <span style="flex:1;">${a.startDate.slice(5).replace("-", "/")} · ${Number(a.num)}번 ${esc(a.name)} · ${esc(a.type)}${a.editedImages ? " <span class='badge'>다시 만듦</span>" : ""}${bad ? ` <span style="color:var(--danger);">(${bad} 어긋남)</span>` : ""}</span>
+      <a href="${esc(a.imageUrls[0])}" target="_blank" rel="noopener" style="font-size:12.5px;">지금 그림</a>
+      <a href="absence-form.html?id=${a.id}" target="_blank" style="font-size:12.5px;">열기</a>
+      <span data-st="${a.id}" style="font-size:12.5px; min-width:60px;"></span></label>`; }).join("") || `<p class="hint">서명본이 있는 결석계가 없어요.</p>`;
+  $("batchRun").onclick = async () => {
+    const ids = [...document.querySelectorAll("#batchList input:checked")].map(x => x.dataset.id);
+    if(!ids.length) return alert("고를 결석계가 없어요.");
+    if(!confirm(`${ids.length}건을 지금 양식 기준으로 다시 만들까요? (원본 서명본은 따로 보관돼요)`)) return;
+    $("batchRun").disabled = true; let ok = 0;
+    for(const id of ids){
+      const st = document.querySelector(`[data-st="${id}"]`); st.textContent = "만드는 중..."; st.style.color = "";
+      try{
+        const a = list.find(x => x.id === id);
+        orig = a; fillFromQuiet(a);
+        cropSig = a.sigCrop1 ? { p1: a.sigCrop1, p2: a.sigCrop2 || "" } : await loadCrop(a);
+        render(); await new Promise(r => setTimeout(r, 200));
+        const op = (a.evidenceTypes || []).includes("학부모의견서");
+        const urls = await capturePages(id, op);
+        const upd = { imageUrls: urls, editedImages: true, sigCrop1: cropSig.p1, sigCrop2: cropSig.p2 || "",
+          submitDate: $("fSubmit").value, editedAt: firebase.firestore.FieldValue.serverTimestamp(),
+          editLog: firebase.firestore.FieldValue.arrayUnion({ at: new Date().toISOString(), fields: ["양식 위치 맞춰 다시 만들기"] }) };
+        if(!a.origImageUrls) upd.origImageUrls = a.imageUrls;
+        await db.collection("absences").doc(id).update(upd);
+        Object.assign(a, { imageUrls: urls, editedImages: true, origImageUrls: a.origImageUrls || upd.origImageUrls, sigCrop1: upd.sigCrop1, sigCrop2: upd.sigCrop2 });
+        st.innerHTML = `✅ <a href="${esc(urls[0])}" target="_blank" rel="noopener">새 그림</a>`; ok++;
+      }catch(e){ console.error(id, e); st.textContent = "❌ " + (e.code || e.message); st.style.color = "var(--danger)"; }
+    }
+    $("batchMsg").textContent = `${ok}/${ids.length}건 완료`; $("batchRun").disabled = false;
+  };
+}
+// 화면 문구는 건드리지 않고 입력칸만 채움
+function fillFromQuiet(a){
+  $("fStudent").value = a.studentUid;
+  const r = document.querySelector(`input[name=type][value="${a.type}"]`); if(r) r.checked = true;
+  $("fStart").value = a.startDate; $("fEnd").value = a.endDate;
+  document.querySelectorAll("#fEvidence input").forEach(cb => cb.checked = (a.evidenceTypes || []).includes(cb.value));
+  $("fEtc").value = a.evidenceOtherText || ""; $("fReason").value = a.reason || ""; $("fPhysical").checked = !!a.evidencePhysical;
+  $("fSubmit").value = a.submitDate || (tsDate(a.signedAt) ? dkey(tsDate(a.signedAt)) : dkey(new Date()));
+  $("fParent").value = a.parentName || ""; $("fOpinion").value = a.parentOpinion || ""; $("fRelation").value = a.relation || "";
+  sigDirty = false; oldSig = "";
+}
+
 // ---- 양식 그림 만들기 ----
 async function capturePages(id, op){
   const urls = [], stamp = "t" + Date.now();
@@ -357,6 +465,7 @@ async function capturePages(id, op){
   for(let i = 0; i < pages.length; i++){
     const el = $(pages[i]), prev = el.style.transform;
     el.style.transform = "scale(1)";
+    await Promise.all([...el.querySelectorAll("img")].filter(im => im.style.display !== "none" && im.getAttribute("src")).map(im => im.decode().catch(() => {})));
     await new Promise(r => setTimeout(r, 150));
     const cv = await html2canvas(el, { backgroundColor: "#ffffff", scale: 2, useCORS: true });
     el.style.transform = prev;
@@ -383,11 +492,14 @@ async function save(withLink){
     const fields = { type: v.type, startDate: v.startDate, endDate: v.endDate, evidenceTypes: v.evidenceTypes,
       evidenceOtherText: v.evidenceTypes.includes("기타") ? v.evidenceOtherText : "", reason: v.reason, evidencePhysical: v.evidencePhysical,
       submitDate: v.submitDate || dkey(new Date()), parentName: v.parentName, parentOpinion: op ? v.parentOpinion : "", relation: op ? v.relation : "" };
-    if(sig) fields.parentSig = sig;
+    if(sigDirty && sig) fields.parentSig = sig;
+    else if(oldSig) fields.parentSig = oldSig;
+    if(!sigDirty && cropSig){ fields.sigCrop1 = cropSig.p1; fields.sigCrop2 = cropSig.p2 || ""; }
     if(editId){
-      const changed = Object.keys(fields).filter(k => k !== "parentSig" && !(k === "submitDate" && fields[k] === orig._loadedSubmit) && JSON.stringify(fields[k]) !== JSON.stringify(orig[k] == null ? (Array.isArray(fields[k]) ? [] : typeof fields[k] === "boolean" ? false : "") : orig[k]));
+      const changed = Object.keys(fields).filter(k => k !== "parentSig" && k !== "sigCrop1" && k !== "sigCrop2" && !(k === "submitDate" && fields[k] === orig._loadedSubmit) && JSON.stringify(fields[k]) !== JSON.stringify(orig[k] == null ? (Array.isArray(fields[k]) ? [] : typeof fields[k] === "boolean" ? false : "") : orig[k]));
       if(sig && sig !== orig.parentSig) changed.push("서명");
-      if(!changed.length && !(orig.status === "submitted" && $("fRegen").checked && !(orig.editedImages))) {
+      if(orig.status === "submitted" && $("fRegen").checked && !changed.length) changed.push("양식 다시 만들기");
+      if(!changed.length) {
         if(withLink){ const link = `${location.origin}${location.pathname.replace(/absence-form\.html$/, "")}parent-sign.html?id=${editId}`; try{ await navigator.clipboard.writeText(link); alert("바뀐 내용은 없어요. 학부모 서명 링크를 복사했어요:\n" + link); }catch(e){ prompt("학부모 서명 링크", link); } return; }
         alert("바뀐 내용이 없어요."); return; }
       const upd = { ...fields, editedAt: TS, editLog: firebase.firestore.FieldValue.arrayUnion({ at: new Date().toISOString(), fields: changed }) };

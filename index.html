@@ -482,7 +482,7 @@
 <div class="wrap">
 
   <div class="brand">
-    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1210-2</span></h1>
+    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1210-3</span></h1>
     <div id="brandRight"></div>
   </div>
 
@@ -634,7 +634,8 @@
             <button class="link-btn" data-days="30" style="font-size:12.5px;">최근 30일</button>
             <button class="link-btn" data-days="90" style="font-size:12.5px;">최근 3개월</button>
             <button class="link-btn" data-days="0" style="font-size:12.5px;">전체</button></div>
-          <button class="link-btn" style="font-size:12.5px; margin-bottom:6px;" onclick="absOpenForm('')">✍️ 결석 신고서 직접 작성</button>
+          <div style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:6px;"><button class="link-btn" style="font-size:12.5px;" onclick="absOpenForm('')">✍️ 결석 신고서 직접 작성</button>
+          <button class="link-btn" style="font-size:12.5px;" onclick="absOpenForm('batch=1')">🔁 예전 결석계 양식 다시 만들기</button></div>
           <div id="attRepSummary" style="font-size:13px; margin-bottom:8px;"></div>
           <div id="attRepList"><p class="hint">불러오는 중...</p></div>
         </div>
