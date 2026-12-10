@@ -482,7 +482,7 @@
 <div class="wrap">
 
   <div class="brand">
-    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1210-1</span></h1>
+    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1210-2</span></h1>
     <div id="brandRight"></div>
   </div>
 
@@ -629,7 +629,11 @@
           <div id="attTList"></div>
         </div>
         <div class="group-block" style="margin-top:16px;">
-          <h3>📄 결석계 제출 확인 <span class="hint" style="font-weight:400;">(최근 30일 결석 · 이름을 누르면 제출 내역)</span></h3>
+          <h3>📄 결석계 제출 확인 <span class="hint" style="font-weight:400;">(이름을 누르면 제출 내역)</span></h3>
+          <div style="display:flex; gap:6px; margin-bottom:6px;" id="attRepRange">
+            <button class="link-btn" data-days="30" style="font-size:12.5px;">최근 30일</button>
+            <button class="link-btn" data-days="90" style="font-size:12.5px;">최근 3개월</button>
+            <button class="link-btn" data-days="0" style="font-size:12.5px;">전체</button></div>
           <button class="link-btn" style="font-size:12.5px; margin-bottom:6px;" onclick="absOpenForm('')">✍️ 결석 신고서 직접 작성</button>
           <div id="attRepSummary" style="font-size:13px; margin-bottom:8px;"></div>
           <div id="attRepList"><p class="hint">불러오는 중...</p></div>
@@ -3913,11 +3917,16 @@ function startAbsenceFor(date){
   (s || document.getElementById("absenceList")).scrollIntoView({ behavior:"smooth", block:"center" });
 }
 
+let attRepDays = 30;
 async function renderAttReports(){
   const box = document.getElementById("attRepList"), sum = document.getElementById("attRepSummary");
   if(!box) return;
-  const from = new Date(); from.setDate(from.getDate() - 30);
-  const fromKey = yajaDateKey(from), today = yajaDateKey(new Date());
+  const rangeBox = document.getElementById("attRepRange");
+  if(rangeBox && !rangeBox.dataset.ready){ rangeBox.dataset.ready = "1";
+    rangeBox.querySelectorAll("button").forEach(b => b.onclick = () => { attRepDays = Number(b.dataset.days); renderAttReports(); }); }
+  if(rangeBox) rangeBox.querySelectorAll("button").forEach(b => { const on = Number(b.dataset.days) === attRepDays; b.style.fontWeight = on ? "700" : "400"; b.style.textDecoration = on ? "underline" : "none"; });
+  const from = new Date(); from.setDate(from.getDate() - attRepDays);
+  const fromKey = attRepDays ? yajaDateKey(from) : "0000", today = yajaDateKey(new Date());
   try{
     const [nSnap, aSnap] = await Promise.all([
       db.collection("attendanceNotes").where("kind", "==", "결석").get(),
@@ -3934,7 +3943,7 @@ async function renderAttReports(){
     const pending = rows.filter(r => r.st === "none" || r.st === "waiting");
     sum.innerHTML = `결석 ${rows.length}건 · <b style="color:var(--danger);">미제출 ${cnt("none")}</b> · 서명 대기 ${cnt("waiting")} · 제출 ${cnt("done")}`
       + (pending.length ? ` <button class="link-btn" id="attRepAllBtn" style="margin-left:6px;">🔔 미제출 전원에게 알림</button>` : "");
-    if(!rows.length){ box.innerHTML = `<p class="hint">최근 30일 동안 결석 기록이 없어요.</p>`; return; }
+    if(!rows.length){ box.innerHTML = `<p class="hint">이 기간에 결석 기록이 없어요.</p>`; return; }
     box.innerHTML = rows.map(({n, st}) => `<div style="padding:8px 0; border-top:1px solid var(--line); ${st === "done" || st === "waived" ? "opacity:.55;" : ""}">
       <div style="display:flex; justify-content:space-between; gap:8px; font-size:13.5px;">
         <span style="flex:1; min-width:0;"><button class="link-btn" style="font-size:13.5px; font-weight:700; padding:0; text-decoration:underline; text-underline-offset:3px;" onclick="absOpenDetail('${n.id}')">${Number(n.num) || ""}번 ${yajaEsc(n.name)}</button> · ${fmtMD(n.date)} (${yajaEsc(n.reasonType || "")})</span>
