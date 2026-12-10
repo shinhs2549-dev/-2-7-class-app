@@ -482,7 +482,7 @@
 <div class="wrap">
 
   <div class="brand">
-    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1210-5</span></h1>
+    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1210-6</span></h1>
     <div id="brandRight"></div>
   </div>
 
@@ -6546,6 +6546,10 @@ async function arParsePdf(file){
         date: a.cells[5].replace(/\s/g, ""), kind: col(6, ""), periods: col(7, " "), reason: col(8, " ") };
       out.push(r); prev = r;
     });
+  }
+  // 학생 칸(학년~성명)은 여러 건의 가운데에 한 번만 찍혀서 아래 건에 붙을 수 있음 → 앞 건의 빈칸은 뒤 건에서 채움
+  for(let i = out.length - 2; i >= 0; i--){
+    ["grade", "dept", "ban", "num", "name"].forEach(k => { if(!out[i][k]) out[i][k] = out[i + 1][k]; });
   }
   return { issued, period, rows: out };
 }
