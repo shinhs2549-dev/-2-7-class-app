@@ -66,6 +66,7 @@
       <div class="row" style="flex-wrap:wrap; gap:6px 10px; margin-bottom:8px;">
         <select id="bMonth" style="padding:6px 8px; border:1px solid var(--line); border-radius:6px; font-size:13.5px;"></select>
         <label style="font-size:13.5px; display:flex; gap:5px; align-items:center;"><input type="checkbox" id="bAll"> 전체 선택</label>
+        <label style="font-size:13.5px; display:flex; gap:5px; align-items:center;"><input type="checkbox" id="bPhoto" checked> 📷 증빙 사진도 같이 인쇄</label>
         <span class="hint" id="bCount" style="margin:0;"></span>
       </div>
       <div id="batchList" style="font-size:13.5px;"></div>
@@ -484,11 +485,13 @@ async function setupBatch(){
   const list = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(a => (a.imageUrls || []).length && a.name !== "테스트" && Number(a.num) !== 31)
     .sort((x, y) => x.startDate < y.startDate ? -1 : x.startDate > y.startDate ? 1 : Number(x.num) - Number(y.num));
   const months = [...new Set(list.map(a => a.startDate.slice(0, 7)))];
+  function okPhoto(a){ return /^https:\/\/firebasestorage\.googleapis\.com\//.test(a.evidencePhotoUrl || ""); }
+  const pagesOf = a => a.imageUrls.concat($("bPhoto").checked && okPhoto(a) ? [a.evidencePhotoUrl] : []);
   $("bMonth").innerHTML = `<option value="">모든 달 (${list.length}건)</option>` + months.map(m => `<option value="${m}">${Number(m.slice(5))}월 (${list.filter(a => a.startDate.startsWith(m)).length}건)</option>`).join("");
   $("batchList").innerHTML = list.map(a => { const bad = misaligned(a);
     return `<label data-row="${a.id}" data-m="${a.startDate.slice(0, 7)}" style="display:flex; gap:8px; align-items:center; padding:5px 0; border-top:1px solid var(--line);">
       <input type="checkbox" data-id="${a.id}">
-      <span style="flex:1;">${a.startDate.slice(5).replace("-", "/")}${a.endDate !== a.startDate ? "~" + a.endDate.slice(5).replace("-", "/") : ""} · ${Number(a.num)}번 ${esc(a.name)} · ${esc(a.type)} <span class="hint" style="margin:0;">${a.imageUrls.length}쪽</span>${a.editedImages ? " <span class='badge'>다시 만듦</span>" : ""}${bad ? ` <span style="color:var(--danger);">(${bad} 어긋남)</span>` : ""}</span>
+      <span style="flex:1;">${a.startDate.slice(5).replace("-", "/")}${a.endDate !== a.startDate ? "~" + a.endDate.slice(5).replace("-", "/") : ""} · ${Number(a.num)}번 ${esc(a.name)} · ${esc(a.type)} <span class="hint" style="margin:0;">${a.imageUrls.length}쪽</span>${a.editedImages ? " <span class='badge'>다시 만듦</span>" : ""}${okPhoto(a) ? ` <a href="${esc(a.evidencePhotoUrl)}" target="_blank" rel="noopener" style="background:#FBEFD2; border:1px solid #D9BC82; border-radius:10px; padding:0 7px; font-size:12px; text-decoration:none; color:inherit;">📷 증빙 사진</a>` : a.evidencePhysical ? " <span class='hint' style='margin:0;'>📎 실물 제출</span>" : ""}${bad ? ` <span style="color:var(--danger);">(${bad} 어긋남)</span>` : ""}</span>
       <a href="${esc(a.imageUrls[0])}" target="_blank" rel="noopener" style="font-size:12.5px;">그림</a>
       <a href="absence-form.html?id=${a.id}" target="_blank" style="font-size:12.5px;">열기</a>
       <span data-st="${a.id}" style="font-size:12.5px; min-width:60px;"></span></label>`; }).join("") || `<p class="hint">서명본이 있는 결석계가 없어요.</p>`;
@@ -497,15 +500,16 @@ async function setupBatch(){
   const picked = () => visible().map(l => l.querySelector("input")).filter(x => x.checked).map(x => list.find(a => a.id === x.dataset.id));
   const sync = () => { const v = visible(), n = v.filter(l => l.querySelector("input").checked).length;
     $("bAll").checked = v.length > 0 && n === v.length; $("bAll").indeterminate = n > 0 && n < v.length;
-    const pages = picked().reduce((t, a) => t + a.imageUrls.length, 0);
+    const pages = picked().reduce((t, a) => t + pagesOf(a).length, 0);
     $("bCount").textContent = n ? `${n}건 선택 · ${pages}쪽` : ""; };
   $("bMonth").onchange = () => { const m = $("bMonth").value; rows().forEach(l => { const on = !m || l.dataset.m === m; l.style.display = on ? "" : "none"; if(!on) l.querySelector("input").checked = false; }); sync(); };
   $("bAll").onchange = () => { visible().forEach(l => l.querySelector("input").checked = $("bAll").checked); sync(); };
   $("batchList").addEventListener("change", sync);
+  $("bPhoto").onchange = sync;
   $("bPrint").onclick = async () => {
     const sel = picked(); if(!sel.length) return alert("인쇄할 결석계를 골라주세요.");
     const b = $("bPrint"), t = b.textContent; b.disabled = true; b.textContent = "그림 불러오는 중...";
-    try{ await printUrls(sel.flatMap(a => a.imageUrls)); }finally{ b.disabled = false; b.textContent = t; }
+    try{ await printUrls(sel.flatMap(pagesOf)); }finally{ b.disabled = false; b.textContent = t; }
   };
   $("batchRun").onclick = async () => {
     const ids = picked().map(a => a.id);

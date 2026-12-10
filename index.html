@@ -482,7 +482,7 @@
 <div class="wrap">
 
   <div class="brand">
-    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1210-4</span></h1>
+    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1210-5</span></h1>
     <div id="brandRight"></div>
   </div>
 
@@ -633,7 +633,10 @@
           <div style="display:flex; gap:6px; margin-bottom:6px;" id="attRepRange">
             <button class="link-btn" data-days="30" style="font-size:12.5px;">최근 30일</button>
             <button class="link-btn" data-days="90" style="font-size:12.5px;">최근 3개월</button>
-            <button class="link-btn" data-days="0" style="font-size:12.5px;">전체</button></div>
+            <button class="link-btn" data-days="0" style="font-size:12.5px;">전체</button>
+            <span style="flex:1;"></span>
+            <button class="link-btn" id="attRepCloseBtn" style="font-size:12.5px;">🗂 월 마감</button>
+            <label style="font-size:12.5px; display:flex; gap:4px; align-items:center;"><input type="checkbox" id="attRepShowClosed"> 마감한 것도 보기</label></div>
           <div style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:6px;"><button class="link-btn" style="font-size:12.5px;" onclick="absOpenForm('')">✍️ 결석 신고서 직접 작성</button>
           <button class="link-btn" style="font-size:12.5px;" onclick="absOpenForm('batch=1')">🗂 결석계 모아보기 · 전체 인쇄</button></div>
           <div id="attRepSummary" style="font-size:13px; margin-bottom:8px;"></div>
@@ -3875,9 +3878,10 @@ async function renderAttTeacher(){
    결석 기록(출결 특이사항의 '결석')마다 그 날짜를 포함하는 결석계가 있는지 확인
    - done: 학부모 서명까지 끝난 결석계 있음 / waiting: 작성했지만 서명 전 / none: 결석계 없음 / waived: 담임이 확인 처리 */
 let myAttNotesAll = null, myAbsencesAll = null;
+function absCover(note, absences){ return (absences || []).filter(a => a.studentUid === note.studentUid && a.startDate <= note.date && note.date <= a.endDate); }
 function absReportStatus(note, absences){
   if(note.reportWaived) return "waived";
-  const cover = (absences || []).filter(a => a.studentUid === note.studentUid && a.startDate <= note.date && note.date <= a.endDate);
+  const cover = absCover(note, absences);
   if(cover.some(a => a.status === "submitted")) return "done";
   if(cover.length) return "waiting";
   return "none";
@@ -3936,19 +3940,30 @@ async function renderAttReports(){
     const absences = aSnap.docs.map(d => ({ id:d.id, ...d.data() }));
     attRepCache = { absences, notes: {} };
     nSnap.docs.forEach(d => { attRepCache.notes[d.id] = { id:d.id, ...d.data() }; });
+    const showClosed = (document.getElementById("attRepShowClosed") || {}).checked;
+    attRepCache.all = nSnap.docs.map(d => ({ id:d.id, ...d.data() })).filter(n => n.date <= today);
+    const closeBtn = document.getElementById("attRepCloseBtn");
+    if(closeBtn && !closeBtn.dataset.ready){ closeBtn.dataset.ready = "1"; closeBtn.onclick = absMonthCloseDialog;
+      document.getElementById("attRepShowClosed").onchange = renderAttReports; }
+    const closedCnt = attRepCache.all.filter(n => n.reportClosed && n.date >= fromKey).length;
     const rows = nSnap.docs.map(d => ({ id:d.id, ...d.data() }))
-      .filter(n => n.date >= fromKey && n.date <= today)
+      .filter(n => n.date >= fromKey && n.date <= today && (showClosed || !n.reportClosed))
       .map(n => ({ n, st: absReportStatus(n, absences) }))
       .sort((a,b) => ({none:0, waiting:1, waived:2, done:3}[a.st] - {none:0, waiting:1, waived:2, done:3}[b.st]) || (a.n.date < b.n.date ? 1 : -1));
     const cnt = k => rows.filter(r => r.st === k).length;
     const pending = rows.filter(r => r.st === "none" || r.st === "waiting");
+    const photoCnt = rows.filter(r => absCover(r.n, absences).some(a => a.evidencePhotoUrl)).length;
     sum.innerHTML = `결석 ${rows.length}건 · <b style="color:var(--danger);">미제출 ${cnt("none")}</b> · 서명 대기 ${cnt("waiting")} · 제출 ${cnt("done")}`
+      + (photoCnt ? ` · 📷 증빙 사진 ${photoCnt}` : "")
+      + (closedCnt && !showClosed ? ` <span class="hint" style="margin:0;">(마감 ${closedCnt}건 숨김)</span>` : "")
       + (pending.length ? ` <button class="link-btn" id="attRepAllBtn" style="margin-left:6px;">🔔 미제출 전원에게 알림</button>` : "");
-    if(!rows.length){ box.innerHTML = `<p class="hint">이 기간에 결석 기록이 없어요.</p>`; return; }
-    box.innerHTML = rows.map(({n, st}) => `<div style="padding:8px 0; border-top:1px solid var(--line); ${st === "done" || st === "waived" ? "opacity:.55;" : ""}">
+    if(!rows.length){ box.innerHTML = `<p class="hint">${closedCnt ? "남은 결석이 없어요. 마감한 결석은 '마감한 것도 보기'로 볼 수 있어요." : "이 기간에 결석 기록이 없어요."}</p>`; return; }
+    const photoOf = n => { const a = absCover(n, absences).find(x => /^https:\/\/firebasestorage\.googleapis\.com\//.test(x.evidencePhotoUrl || "")); return a ? a.evidencePhotoUrl : ""; };
+    const physOf = n => absCover(n, absences).some(x => x.evidencePhysical);
+    box.innerHTML = rows.map(({n, st}) => `<div style="padding:8px 0; border-top:1px solid var(--line); ${(st === "done" || st === "waived") && !photoOf(n) ? "opacity:.55;" : ""}${n.reportClosed ? "background:repeating-linear-gradient(135deg, transparent 0 8px, rgba(0,0,0,.03) 8px 16px);" : ""}">
       <div style="display:flex; justify-content:space-between; gap:8px; font-size:13.5px;">
         <span style="flex:1; min-width:0;"><button class="link-btn" style="font-size:13.5px; font-weight:700; padding:0; text-decoration:underline; text-underline-offset:3px;" onclick="absOpenDetail('${n.id}')">${Number(n.num) || ""}번 ${yajaEsc(n.name)}</button> · ${fmtMD(n.date)} (${yajaEsc(n.reasonType || "")})</span>
-        <span style="font-size:12.5px; white-space:nowrap;">${ABS_REP_LABEL[st]}</span></div>
+        <span style="font-size:12.5px; white-space:nowrap;">${photoOf(n) ? `<a href="${photoOf(n)}" target="_blank" rel="noopener" style="background:#FBEFD2; border:1px solid #D9BC82; border-radius:10px; padding:1px 7px; margin-right:5px; text-decoration:none; color:inherit;">📷 증빙 사진</a>` : physOf(n) ? `<span class="hint" style="margin:0 5px 0 0;">📎 실물 제출</span>` : ""}${n.reportClosed ? `<span class="hint" style="margin:0 5px 0 0;">🗂 마감</span>` : ""}${ABS_REP_LABEL[st]}</span></div>
       <div style="display:flex; gap:12px; margin-top:3px; font-size:12px;">
         ${st === "none" || st === "waiting" ? `<button class="link-btn" style="font-size:12px;" onclick="nudgeAbsence(['${n.id}'])">🔔 알림 보내기</button>` : ""}
         ${n.lastNudgeAt ? `<span class="hint" style="margin:0;">알림 ${sgWhen(n.lastNudgeAt)}</span>` : ""}
@@ -3960,6 +3975,45 @@ async function renderAttReports(){
     console.error("결석계 확인 불러오기 실패", e);
     box.innerHTML = `<p class="hint" style="color:var(--danger);">불러오지 못했어요 — 보안규칙 최신본(rules13)을 게시했는지 확인해주세요.</p>`;
   }
+}
+// ---- 월 마감: 처리 끝난 달의 결석을 제출 확인 목록에서 숨김 (출결·결석계 자료는 그대로) ----
+function absMonthCloseDialog(){
+  const all = attRepCache.all || [], abs = attRepCache.absences || [];
+  const months = [...new Set(all.map(n => n.date.slice(0, 7)))].sort().reverse();
+  document.querySelectorAll(".ar-ov").forEach(x => x.remove());
+  const ov = document.createElement("div"); ov.className = "ar-ov";
+  const draw = () => {
+    ov.innerHTML = `<div class="ar-box" style="max-width:460px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;"><b style="font-size:16px;">🗂 월 마감</b><button class="link-btn" data-x style="font-size:20px;">✕</button></div>
+      <p class="hint" style="margin:6px 0 10px;">마감한 달의 결석은 제출 확인 목록에서 사라져요. 출결 기록과 결석계는 지워지지 않고, '마감한 것도 보기'로 언제든 다시 볼 수 있어요.</p>
+      ${months.map(m => { const ns = all.filter(n => n.date.startsWith(m)), open = ns.filter(n => !n.reportClosed);
+        const left = open.filter(n => { const st = absReportStatus(n, abs); return st === "none" || st === "waiting"; }).length;
+        return `<div style="display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); font-size:14px;">
+          <b style="width:52px;">${Number(m.slice(5))}월</b>
+          <span style="flex:1;">결석 ${ns.length}건${left ? ` · <span style="color:var(--danger);">미처리 ${left}</span>` : ""}${open.length ? "" : " · 마감됨"}</span>
+          ${open.length ? `<button class="link-btn" data-close="${m}" data-left="${left}">마감</button>` : `<button class="link-btn" data-reopen="${m}" style="color:#8a8270;">마감 취소</button>`}</div>`; }).join("") || `<p class="hint">결석 기록이 없어요.</p>`}
+    </div>`;
+    ov.querySelector("[data-x]").onclick = () => ov.remove();
+    ov.querySelectorAll("[data-close],[data-reopen]").forEach(b => b.onclick = async () => {
+      const m = b.dataset.close || b.dataset.reopen, close = !!b.dataset.close;
+      if(close && Number(b.dataset.left) && !confirm(`${Number(m.slice(5))}월에 아직 미제출·서명 대기 결석이 ${b.dataset.left}건 있어요.\n그래도 마감할까요?`)) return;
+      const targets = all.filter(n => n.date.startsWith(m) && !!n.reportClosed !== close);
+      b.disabled = true; b.textContent = "처리 중...";
+      try{
+        for(let i = 0; i < targets.length; i += 400){
+          const batch = db.batch();
+          targets.slice(i, i + 400).forEach(n => batch.update(db.collection("attendanceNotes").doc(n.id), close
+            ? { reportClosed: true, reportClosedAt: firebase.firestore.FieldValue.serverTimestamp() }
+            : { reportClosed: firebase.firestore.FieldValue.delete(), reportClosedAt: firebase.firestore.FieldValue.delete() }));
+          await batch.commit();
+        }
+        targets.forEach(n => { if(close) n.reportClosed = true; else delete n.reportClosed; });
+        draw(); renderAttReports();
+      }catch(e){ console.error(e); alert("처리하지 못했어요: " + (e.code || e.message)); draw(); }
+    });
+  };
+  ov.addEventListener("click", e => { if(e.target === ov) ov.remove(); });
+  document.body.appendChild(ov); draw();
 }
 // ---- 결석계 제출 내역 보기 (담임) ----
 let attRepCache = { absences: [], notes: {} };
