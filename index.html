@@ -482,7 +482,7 @@
 <div class="wrap">
 
   <div class="brand">
-    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1210-3</span></h1>
+    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1210-4</span></h1>
     <div id="brandRight"></div>
   </div>
 
@@ -635,7 +635,7 @@
             <button class="link-btn" data-days="90" style="font-size:12.5px;">최근 3개월</button>
             <button class="link-btn" data-days="0" style="font-size:12.5px;">전체</button></div>
           <div style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:6px;"><button class="link-btn" style="font-size:12.5px;" onclick="absOpenForm('')">✍️ 결석 신고서 직접 작성</button>
-          <button class="link-btn" style="font-size:12.5px;" onclick="absOpenForm('batch=1')">🔁 예전 결석계 양식 다시 만들기</button></div>
+          <button class="link-btn" style="font-size:12.5px;" onclick="absOpenForm('batch=1')">🗂 결석계 모아보기 · 전체 인쇄</button></div>
           <div id="attRepSummary" style="font-size:13px; margin-bottom:8px;"></div>
           <div id="attRepList"><p class="hint">불러오는 중...</p></div>
         </div>
@@ -3971,9 +3971,16 @@ function absOpenForm(q){
   else window.open(url, "_blank");
 }
 function absPrintImages(urls){
-  const w = window.open("", "_blank"); if(!w){ alert("팝업이 막혀 있어요."); return; }
-  w.document.write(`<!DOCTYPE html><html><head><title>결석계</title><style>@page{size:A4;margin:0}body{margin:0}img{width:210mm;height:297mm;object-fit:contain;display:block;page-break-after:always}img:last-child{page-break-after:auto}</style></head><body>${urls.map(u => `<img src="${u.replace(/"/g, "&quot;")}">`).join("")}<script>Promise.all([...document.images].map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r}))).then(()=>setTimeout(()=>print(),200))<\/script></body></html>`);
-  w.document.close();
+  if(!urls || !urls.length) return;
+  document.querySelectorAll("iframe.abs-print").forEach(f => f.remove());
+  const f = document.createElement("iframe"); f.className = "abs-print";
+  f.style.cssText = "position:fixed; right:0; bottom:0; width:0; height:0; border:0;";
+  document.body.appendChild(f);
+  const d = f.contentDocument; d.open();
+  d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>결석계</title><style>@page{size:A4;margin:0}html,body{margin:0}img{width:210mm;height:296mm;object-fit:contain;display:block;page-break-after:always;break-after:page}img:last-child{page-break-after:auto;break-after:auto}</style></head><body>${urls.map(u => `<img src="${yajaEsc(u)}">`).join("")}</body></html>`);
+  d.close();
+  Promise.all([...d.images].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })))
+    .then(() => setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 300));
 }
 function absDetailHtml(a, hit){
   const ts = t => { const d = t && t.toDate ? t.toDate() : null; return d ? `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` : ""; };

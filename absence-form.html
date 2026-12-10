@@ -41,10 +41,13 @@
   .ov-text{ font-size:22px; }
   .ov-circle{ position:absolute; border:3px solid #c0392b; border-radius:50%; }
   .ov-sig{ position:absolute; object-fit:contain; }
+  .page-inner > img.bg{ position:absolute; left:0; top:0; width:992px; height:1403px; display:block; }
   @media print{
     @page{ size:A4; margin:0; }
     body{ background:#fff; }
-    .wrap > *:not(.grid), .grid > .side, #previewTitle{ display:none !important; }
+    #loading, #app > *:not(.grid), .grid > .side, #previewTitle{ display:none !important; }
+    #app{ display:block !important; }
+    .wrap{ padding:0; max-width:none; }
     .grid{ display:block; }
     .page-outer{ border:none; margin:0; width:210mm !important; height:297mm !important; page-break-after:always; break-after:page; }
     .page-outer:last-of-type{ page-break-after:auto; break-after:auto; }
@@ -60,11 +63,17 @@
     <h1 id="pageTitle">✍️ 결석 신고서 작성</h1>
     <p class="sub" id="pageSub">담임 선생님이 직접 결석 신고서를 작성하거나, 제출된 결석계를 고칠 수 있어요. 오른쪽 양식에 바로 반영돼요.</p>
     <div class="card" id="batchCard" style="display:none;">
-      <h3>🔁 예전 결석계 양식 다시 만들기</h3>
-      <p class="hint" style="margin:0 0 8px;">양식 글자 위치를 고치기 전(1쪽 날짜: 10/13 이전, 의견서 날짜: 11/9 이전)에 서명한 결석계를 지금 기준으로 다시 만들어요. 학부모 서명은 예전 서명본에서 잘라 같은 자리에 넣고, 원본 서명본은 따로 보관돼요.</p>
+      <div class="row" style="flex-wrap:wrap; gap:6px 10px; margin-bottom:8px;">
+        <select id="bMonth" style="padding:6px 8px; border:1px solid var(--line); border-radius:6px; font-size:13.5px;"></select>
+        <label style="font-size:13.5px; display:flex; gap:5px; align-items:center;"><input type="checkbox" id="bAll"> 전체 선택</label>
+        <span class="hint" id="bCount" style="margin:0;"></span>
+      </div>
       <div id="batchList" style="font-size:13.5px;"></div>
-      <div class="row" style="margin-top:8px;"><button class="btn" id="batchRun" style="width:auto; padding:10px 18px;">선택한 결석계 다시 만들기</button>
+      <div class="row" style="margin-top:10px; flex-wrap:wrap;">
+        <button class="btn" id="bPrint" style="width:auto; padding:10px 18px;">🖨 선택한 결석계 인쇄</button>
+        <button class="btn ghost" id="batchRun" style="width:auto; padding:10px 18px; margin-top:6px;">🔁 선택한 결석계 양식 다시 만들기</button>
         <span class="hint" id="batchMsg"></span></div>
+      <p class="hint" style="margin-top:8px;">'다시 만들기'는 학부모 서명을 예전 서명본에서 잘라 같은 자리에 넣고 글자 위치를 지금 양식 기준으로 맞춰요. 원본 서명본은 따로 보관돼요.</p>
     </div>
     <div class="grid">
       <div class="side">
@@ -106,7 +115,8 @@
           </div>
           <button class="btn" id="saveBtn">저장</button>
           <button class="btn ghost" id="linkBtn">저장하고 학부모 서명 링크 만들기</button>
-          <button class="btn ghost" id="printBtn">🖨 인쇄 (종이로 서명 받기)</button>
+          <button class="btn ghost" id="printBtn">🖨 인쇄</button>
+          <button class="btn ghost" id="pngBtn">💾 그림(PNG)으로 저장</button>
           <button class="btn ghost" id="delBtn" style="display:none; color:var(--danger); border-color:#e6c3bf;">🗑 이 결석계 삭제</button>
           <p class="err" id="err"></p>
           <p class="hint" id="saveHint"></p>
@@ -115,7 +125,7 @@
       <div>
         <p class="sub" id="previewTitle" style="margin-bottom:6px;">📄 양식 미리보기</p>
         <div class="page-outer" id="page1Outer">
-          <div class="page-inner" id="page1" style="background-image:url('assets/abs-form-1.jpg');">
+          <div class="page-inner" id="page1"><img class="bg" src="assets/abs-form-1.jpg" alt="">
             <div class="ov" id="p1GradeFix" style="display:none; left:174px; top:197px; width:22px; height:32px; background:#fff; font-size:19px; line-height:32px; text-align:center;"></div>
             <div class="ov" id="p1BanFix" style="display:none; left:320px; top:197px; width:24px; height:32px; background:#fff; font-size:19px; line-height:32px; text-align:center;"></div>
             <div class="ov ov-text" id="p1Num" style="left:400px; top:203px;"></div>
@@ -145,7 +155,7 @@
           </div>
         </div>
         <div class="page-outer" id="page2Outer" style="display:none;">
-          <div class="page-inner" id="page2" style="background-image:url('assets/abs-form-2.jpg');">
+          <div class="page-inner" id="page2"><img class="bg" src="assets/abs-form-2.jpg" alt="">
             <div class="ov ov-text" id="p2Grade" style="left:420px; top:225px;">2</div>
             <div class="ov ov-text" id="p2Ban" style="left:530px; top:225px;">7</div>
             <div class="ov ov-text" id="p2Num" style="left:600px; top:225px;"></div>
@@ -276,6 +286,16 @@ function buildForm(){
   $("saveBtn").onclick = () => save(false);
   $("linkBtn").onclick = () => save(true);
   $("printBtn").onclick = () => window.print();
+  $("pngBtn").onclick = async () => {
+    const b = $("pngBtn"), t = b.textContent; b.disabled = true; b.textContent = "만드는 중...";
+    try{
+      const v = vals(), op = v.evidenceTypes.includes("학부모의견서");
+      const who = (v.st ? `${v.st.num}번_${v.st.name}` : orig ? `${orig.num}번_${orig.name}` : "결석계") + "_" + (v.startDate || "");
+      const cvs = await renderPages(op);
+      cvs.forEach((cv, i) => { const a = document.createElement("a"); a.href = cv.toDataURL("image/png"); a.download = `결석계_${who}${cvs.length > 1 ? "_" + (i + 1) + "쪽" : ""}.png`; document.body.appendChild(a); a.click(); a.remove(); });
+    }catch(e){ console.error(e); alert("저장하지 못했어요: " + (e.message || e)); }
+    finally{ b.disabled = false; b.textContent = t; }
+  };
   $("delBtn").onclick = async () => {
     if(!confirm(`${orig.num}번 ${orig.name} 학생의 결석계(${orig.startDate})를 삭제할까요?\n되돌릴 수 없어요.`)) return;
     try{ await db.collection("absences").doc(editId).delete(); alert("삭제했어요."); location.href = "index.html"; }
@@ -402,26 +422,59 @@ function currentSig(){
   return oldSig;
 }
 
-// ---- 예전 결석계 한꺼번에 다시 만들기 (?batch=1) ----
+// ---- 그림 여러 장 인쇄 (한 장 = A4 한 쪽) ----
+function printUrls(urls){
+  if(!urls.length) return;
+  document.querySelectorAll("iframe.print-frame").forEach(f => f.remove());
+  const f = document.createElement("iframe"); f.className = "print-frame";
+  f.style.cssText = "position:fixed; right:0; bottom:0; width:0; height:0; border:0;";
+  document.body.appendChild(f);
+  const d = f.contentDocument;
+  d.open();
+  d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>결석계</title><style>@page{size:A4;margin:0}html,body{margin:0}img{width:210mm;height:296mm;object-fit:contain;display:block;page-break-after:always;break-after:page}img:last-child{page-break-after:auto;break-after:auto}</style></head><body>${urls.map(u => `<img src="${esc(u)}">`).join("")}</body></html>`);
+  d.close();
+  return Promise.all([...d.images].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })))
+    .then(() => new Promise(r => setTimeout(r, 300))).then(() => { f.contentWindow.focus(); f.contentWindow.print(); });
+}
+
+// ---- 제출된 결석계 모아보기: 인쇄 · 양식 다시 만들기 (?batch=1) ----
 async function setupBatch(){
-  $("pageTitle").textContent = "🔁 예전 결석계 양식 다시 만들기";
-  $("pageSub").textContent = "";
+  $("pageTitle").textContent = "🗂 제출된 결석계 모아보기";
+  $("pageSub").textContent = "골라서 한꺼번에 인쇄하거나, 예전 양식을 지금 기준으로 다시 만들 수 있어요.";
   document.querySelector(".grid > .side").style.display = "none";
+  $("previewTitle").textContent = "📄 다시 만들 때 쓰는 양식 (그대로 두세요)";
   $("batchCard").style.display = "";
   $("loading").style.display = "none"; $("app").style.display = "block";
   initSig();
   const snap = await db.collection("absences").where("status", "==", "submitted").get();
   const list = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(a => (a.imageUrls || []).length && a.name !== "테스트" && Number(a.num) !== 31)
-    .sort((x, y) => x.startDate < y.startDate ? -1 : 1);
+    .sort((x, y) => x.startDate < y.startDate ? -1 : x.startDate > y.startDate ? 1 : Number(x.num) - Number(y.num));
+  const months = [...new Set(list.map(a => a.startDate.slice(0, 7)))];
+  $("bMonth").innerHTML = `<option value="">모든 달 (${list.length}건)</option>` + months.map(m => `<option value="${m}">${Number(m.slice(5))}월 (${list.filter(a => a.startDate.startsWith(m)).length}건)</option>`).join("");
   $("batchList").innerHTML = list.map(a => { const bad = misaligned(a);
-    return `<label style="display:flex; gap:8px; align-items:center; padding:5px 0; border-top:1px solid var(--line);">
-      <input type="checkbox" data-id="${a.id}" ${bad ? "checked" : ""}>
-      <span style="flex:1;">${a.startDate.slice(5).replace("-", "/")} · ${Number(a.num)}번 ${esc(a.name)} · ${esc(a.type)}${a.editedImages ? " <span class='badge'>다시 만듦</span>" : ""}${bad ? ` <span style="color:var(--danger);">(${bad} 어긋남)</span>` : ""}</span>
-      <a href="${esc(a.imageUrls[0])}" target="_blank" rel="noopener" style="font-size:12.5px;">지금 그림</a>
+    return `<label data-row="${a.id}" data-m="${a.startDate.slice(0, 7)}" style="display:flex; gap:8px; align-items:center; padding:5px 0; border-top:1px solid var(--line);">
+      <input type="checkbox" data-id="${a.id}">
+      <span style="flex:1;">${a.startDate.slice(5).replace("-", "/")}${a.endDate !== a.startDate ? "~" + a.endDate.slice(5).replace("-", "/") : ""} · ${Number(a.num)}번 ${esc(a.name)} · ${esc(a.type)} <span class="hint" style="margin:0;">${a.imageUrls.length}쪽</span>${a.editedImages ? " <span class='badge'>다시 만듦</span>" : ""}${bad ? ` <span style="color:var(--danger);">(${bad} 어긋남)</span>` : ""}</span>
+      <a href="${esc(a.imageUrls[0])}" target="_blank" rel="noopener" style="font-size:12.5px;">그림</a>
       <a href="absence-form.html?id=${a.id}" target="_blank" style="font-size:12.5px;">열기</a>
       <span data-st="${a.id}" style="font-size:12.5px; min-width:60px;"></span></label>`; }).join("") || `<p class="hint">서명본이 있는 결석계가 없어요.</p>`;
+  const rows = () => [...document.querySelectorAll("#batchList label[data-row]")];
+  const visible = () => rows().filter(l => l.style.display !== "none");
+  const picked = () => visible().map(l => l.querySelector("input")).filter(x => x.checked).map(x => list.find(a => a.id === x.dataset.id));
+  const sync = () => { const v = visible(), n = v.filter(l => l.querySelector("input").checked).length;
+    $("bAll").checked = v.length > 0 && n === v.length; $("bAll").indeterminate = n > 0 && n < v.length;
+    const pages = picked().reduce((t, a) => t + a.imageUrls.length, 0);
+    $("bCount").textContent = n ? `${n}건 선택 · ${pages}쪽` : ""; };
+  $("bMonth").onchange = () => { const m = $("bMonth").value; rows().forEach(l => { const on = !m || l.dataset.m === m; l.style.display = on ? "" : "none"; if(!on) l.querySelector("input").checked = false; }); sync(); };
+  $("bAll").onchange = () => { visible().forEach(l => l.querySelector("input").checked = $("bAll").checked); sync(); };
+  $("batchList").addEventListener("change", sync);
+  $("bPrint").onclick = async () => {
+    const sel = picked(); if(!sel.length) return alert("인쇄할 결석계를 골라주세요.");
+    const b = $("bPrint"), t = b.textContent; b.disabled = true; b.textContent = "그림 불러오는 중...";
+    try{ await printUrls(sel.flatMap(a => a.imageUrls)); }finally{ b.disabled = false; b.textContent = t; }
+  };
   $("batchRun").onclick = async () => {
-    const ids = [...document.querySelectorAll("#batchList input:checked")].map(x => x.dataset.id);
+    const ids = picked().map(a => a.id);
     if(!ids.length) return alert("고를 결석계가 없어요.");
     if(!confirm(`${ids.length}건을 지금 양식 기준으로 다시 만들까요? (원본 서명본은 따로 보관돼요)`)) return;
     $("batchRun").disabled = true; let ok = 0;
@@ -445,6 +498,7 @@ async function setupBatch(){
     }
     $("batchMsg").textContent = `${ok}/${ids.length}건 완료`; $("batchRun").disabled = false;
   };
+  sync();
 }
 // 화면 문구는 건드리지 않고 입력칸만 채움
 function fillFromQuiet(a){
@@ -459,18 +513,23 @@ function fillFromQuiet(a){
 }
 
 // ---- 양식 그림 만들기 ----
-async function capturePages(id, op){
-  const urls = [], stamp = "t" + Date.now();
-  const pages = op ? ["page1", "page2"] : ["page1"];
+async function renderPages(op){
+  const out = [], pages = op ? ["page1", "page2"] : ["page1"];
   for(let i = 0; i < pages.length; i++){
     const el = $(pages[i]), prev = el.style.transform;
     el.style.transform = "scale(1)";
     await Promise.all([...el.querySelectorAll("img")].filter(im => im.style.display !== "none" && im.getAttribute("src")).map(im => im.decode().catch(() => {})));
     await new Promise(r => setTimeout(r, 150));
-    const cv = await html2canvas(el, { backgroundColor: "#ffffff", scale: 2, useCORS: true });
-    el.style.transform = prev;
+    try{ out.push(await html2canvas(el, { backgroundColor: "#ffffff", scale: 2, useCORS: true })); }
+    finally{ el.style.transform = prev; }
+  }
+  return out;
+}
+async function capturePages(id, op){
+  const urls = [], stamp = "t" + Date.now(), cvs = await renderPages(op);
+  for(let i = 0; i < cvs.length; i++){
     const ref = storage.ref().child(`absences/${id}_${stamp}_page${i + 1}.png`);
-    await ref.putString(cv.toDataURL("image/png").split(",")[1], "base64", { contentType: "image/png" });
+    await ref.putString(cvs[i].toDataURL("image/png").split(",")[1], "base64", { contentType: "image/png" });
     urls.push(await ref.getDownloadURL());
   }
   return urls;
