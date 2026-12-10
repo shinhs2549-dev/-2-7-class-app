@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>결석 신고서 작성 · 수정 (담임)</title>
+<link rel="icon" href="icons/favicon-32-v2.png">
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@700;800&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  :root{ --paper:#F7EFE8; --ink:#33202A; --forest:#6E2138; --forest-deep:#4A1424; --line:#E2C8B2; --card:#FFFBF7; --danger:#A3352C; --gold:#B8955A; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--paper); color:var(--ink); font-family:'Noto Sans KR', sans-serif; }
+  .wrap{ max-width:1180px; margin:0 auto; padding:18px 14px 60px; }
+  h1{ font-family:'Nanum Myeongjo', serif; font-weight:800; font-size:22px; margin:0 0 4px; color:var(--forest-deep); }
+  .sub{ color:#7a6a63; font-size:13px; margin:0 0 14px; }
+  .grid{ display:grid; grid-template-columns:minmax(300px, 420px) 1fr; gap:18px; align-items:start; }
+  .grid > div{ min-width:0; }
+  @media (max-width:860px){ .grid{ grid-template-columns:1fr; } }
+  .card{ background:var(--card); border:1px solid #D9BC82; border-radius:6px; padding:16px; margin-bottom:14px; }
+  .card h3{ font-family:'Nanum Myeongjo', serif; font-weight:800; font-size:15.5px; margin:0 0 10px; color:var(--forest-deep); }
+  .field{ margin-bottom:12px; }
+  .field > label{ display:block; font-size:13px; font-weight:500; margin-bottom:5px; color:var(--forest-deep); }
+  .field input[type=text], .field input[type=date], .field select, .field textarea{ width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:6px; font-size:14px; font-family:inherit; background:#fff; color:var(--ink); }
+  .row{ display:flex; gap:8px; align-items:center; }
+  .chips{ display:flex; flex-wrap:wrap; gap:6px; }
+  .chips label{ display:flex; align-items:center; gap:5px; font-size:13px; border:1px solid var(--line); border-radius:8px; padding:5px 9px; background:#fff; cursor:pointer; }
+  .btn{ width:100%; padding:12px; border:1px solid var(--forest-deep); border-radius:5px; background:linear-gradient(180deg, #7A2640, #4A1424); color:#F5E3B8; font-family:'Nanum Myeongjo', 'Noto Sans KR', serif; font-weight:800; font-size:15px; cursor:pointer; margin-top:6px; }
+  .btn.ghost{ background:#fff; color:var(--ink); border-color:var(--line); font-family:inherit; font-weight:500; }
+  .btn:disabled{ opacity:.5; cursor:default; }
+  .hint{ font-size:12.5px; color:#8a7a70; margin:4px 0 0; line-height:1.5; }
+  .err{ color:var(--danger); font-size:13px; margin-top:8px; white-space:pre-line; display:none; }
+  .msg{ text-align:center; padding:70px 20px; color:#7a6a63; }
+  canvas#sig{ width:100%; height:130px; border:1.5px dashed var(--gold); border-radius:6px; background:#fff; touch-action:none; display:block; }
+  .badge{ display:inline-block; font-size:12px; padding:2px 8px; border-radius:10px; background:#F3E0E4; color:var(--forest-deep); margin-left:6px; vertical-align:middle; }
+  /* ---- 원본 양식 오버레이 (parent-sign.html과 같은 좌표) ---- */
+  .page-outer{ width:100%; overflow:hidden; margin-bottom:14px; border:1px solid #d9d9d9; background:#fff; }
+  .page-inner{ width:992px; height:1403px; position:relative; transform-origin:top left; background-repeat:no-repeat; background-size:992px 1403px; }
+  .ov-check{ position:absolute; width:24px; height:24px; display:flex; align-items:center; justify-content:center; font-size:19px; font-weight:700; color:#c0392b; line-height:1; }
+  .ov{ position:absolute; font-family:'Noto Sans KR', sans-serif; color:#111; white-space:nowrap; }
+  .ov-text{ font-size:22px; }
+  .ov-circle{ position:absolute; border:3px solid #c0392b; border-radius:50%; }
+  .ov-sig{ position:absolute; object-fit:contain; }
+  @media print{
+    @page{ size:A4; margin:0; }
+    body{ background:#fff; }
+    .wrap > *:not(.grid), .grid > .side, #previewTitle{ display:none !important; }
+    .grid{ display:block; }
+    .page-outer{ border:none; margin:0; width:210mm !important; height:297mm !important; page-break-after:always; break-after:page; }
+    .page-outer:last-of-type{ page-break-after:auto; break-after:auto; }
+    .page-inner{ transform:scale(calc(793.7 / 992)) !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="loading" class="msg">불러오는 중...</div>
+  <div id="app" style="display:none;">
+    <a href="index.html" style="font-size:13px; color:var(--forest); text-decoration:none;">← 학급 앱</a>
+    <h1 id="pageTitle">✍️ 결석 신고서 작성</h1>
+    <p class="sub" id="pageSub">담임 선생님이 직접 결석 신고서를 작성하거나, 제출된 결석계를 고칠 수 있어요. 오른쪽 양식에 바로 반영돼요.</p>
+    <div class="grid">
+      <div class="side">
+        <div class="card">
+          <h3>학생 · 결석 내용</h3>
+          <div class="field"><label>학생</label><select id="fStudent"></select></div>
+          <div class="field"><label>결석 유형</label>
+            <div class="chips" id="fType">
+              <label><input type="radio" name="type" value="인정"> 인정</label>
+              <label><input type="radio" name="type" value="질병" checked> 질병</label>
+              <label><input type="radio" name="type" value="기타"> 기타</label>
+              <label><input type="radio" name="type" value="미인정"> 미인정</label>
+            </div></div>
+          <div class="field"><label>기간</label>
+            <div class="row"><input type="date" id="fStart"> ~ <input type="date" id="fEnd"></div>
+            <p class="hint" id="fDays"></p></div>
+          <div class="field"><label>증빙 서류</label>
+            <div class="chips" id="fEvidence"></div>
+            <input type="text" id="fEtc" placeholder="기타 서류 이름" style="display:none; margin-top:6px;"></div>
+          <div class="field"><label>사유</label><textarea id="fReason" rows="2" placeholder="예: 감기·몸살로 병원 진료"></textarea></div>
+          <div class="field" style="margin-bottom:0;"><label style="display:flex; gap:6px; align-items:center; font-weight:400;"><input type="checkbox" id="fPhysical"> 증빙 서류는 실물로 따로 제출</label></div>
+        </div>
+        <div class="card">
+          <h3>보호자 · 제출일</h3>
+          <div class="field"><label>제출일 (양식에 찍히는 날짜)</label><input type="date" id="fSubmit"></div>
+          <div class="field"><label>보호자 성명</label><input type="text" id="fParent" placeholder="예: 홍길동"></div>
+          <div id="opinionBox" style="display:none;">
+            <div class="field"><label>학부모 의견 (학부모의견서)</label><textarea id="fOpinion" rows="2" placeholder="구체적인 사유"></textarea></div>
+            <div class="field"><label>학생과의 관계</label><input type="text" id="fRelation" placeholder="예: 모, 부"></div>
+          </div>
+          <div class="field" style="margin-bottom:0;"><label>보호자 서명 <span class="hint" style="display:inline;">(선택 — 종이에 받을 거면 비워두세요)</span></label>
+            <div id="sigOld" class="hint" style="display:none;"></div>
+            <canvas id="sig"></canvas>
+            <button class="btn ghost" id="sigClear" style="width:auto; padding:6px 12px; margin-top:6px; font-size:13px;">서명 지우기</button></div>
+        </div>
+        <div class="card">
+          <div id="regenBox" style="display:none; margin-bottom:8px;">
+            <label style="display:flex; gap:6px; align-items:flex-start; font-size:13.5px;"><input type="checkbox" id="fRegen" style="margin-top:3px;"> <span>고친 내용으로 <b>양식 그림도 새로 만들기</b><br><span class="hint" id="regenHint"></span></span></label>
+          </div>
+          <button class="btn" id="saveBtn">저장</button>
+          <button class="btn ghost" id="linkBtn">저장하고 학부모 서명 링크 만들기</button>
+          <button class="btn ghost" id="printBtn">🖨 인쇄 (종이로 서명 받기)</button>
+          <button class="btn ghost" id="delBtn" style="display:none; color:var(--danger); border-color:#e6c3bf;">🗑 이 결석계 삭제</button>
+          <p class="err" id="err"></p>
+          <p class="hint" id="saveHint"></p>
+        </div>
+      </div>
+      <div>
+        <p class="sub" id="previewTitle" style="margin-bottom:6px;">📄 양식 미리보기</p>
+        <div class="page-outer" id="page1Outer">
+          <div class="page-inner" id="page1" style="background-image:url('assets/abs-form-1.jpg');">
+            <div class="ov" id="p1GradeFix" style="display:none; left:174px; top:197px; width:22px; height:32px; background:#fff; font-size:19px; line-height:32px; text-align:center;"></div>
+            <div class="ov" id="p1BanFix" style="display:none; left:320px; top:197px; width:24px; height:32px; background:#fff; font-size:19px; line-height:32px; text-align:center;"></div>
+            <div class="ov ov-text" id="p1Num" style="left:400px; top:203px;"></div>
+            <div class="ov ov-text" id="p1Name" style="left:300px; top:250px;"></div>
+            <div class="ov-circle" id="p1TypeCircle"></div>
+            <div class="ov ov-text" id="p1StartMonth" style="left:334px; top:408px; width:60px; line-height:22px; text-align:center;"></div>
+            <div class="ov ov-text" id="p1StartDay" style="left:421px; top:408px; width:60px; line-height:22px; text-align:center;"></div>
+            <div class="ov ov-text" id="p1EndMonth" style="left:568px; top:408px; width:60px; line-height:22px; text-align:center;"></div>
+            <div class="ov ov-text" id="p1EndDay" style="left:657px; top:408px; width:60px; line-height:22px; text-align:center;"></div>
+            <div class="ov ov-text" id="p1TotalDays" style="left:751px; top:408px; width:60px; line-height:22px; text-align:center;"></div>
+            <div class="ov ov-check" data-ev="진료확인서" style="left:265px; top:456px; display:none;">✓</div>
+            <div class="ov ov-check" data-ev="진료비영수증" style="left:423px; top:456px; display:none;">✓</div>
+            <div class="ov ov-check" data-ev="처방전" style="left:600px; top:456px; display:none;">✓</div>
+            <div class="ov ov-check" data-ev="의사소견서" style="left:726px; top:456px; display:none;">✓</div>
+            <div class="ov ov-check" data-ev="진단서" style="left:265px; top:496px; display:none;">✓</div>
+            <div class="ov ov-check" data-ev="학부모의견서" style="left:423px; top:496px; display:none;">✓</div>
+            <div class="ov ov-check" data-ev="담임교사확인서" style="left:601px; top:496px; display:none;">✓</div>
+            <div class="ov ov-check" data-ev="내부결재문서" style="left:265px; top:536px; display:none;">✓</div>
+            <div class="ov ov-check" data-ev="사망확인서" style="left:423px; top:536px; display:none;">✓</div>
+            <div class="ov ov-check" data-ev="기타" style="left:600px; top:536px; display:none;">✓</div>
+            <div class="ov ov-text" id="p1EtcText" style="left:700px; top:552px; font-size:18px;"></div>
+            <div class="ov ov-text" id="p1Reason" style="left:260px; top:596px; font-size:19px; white-space:normal; width:680px;"></div>
+            <div class="ov ov-text" id="p1SubmitMonth" style="left:454px; top:662px; width:60px; line-height:22px; text-align:center;"></div>
+            <div class="ov ov-text" id="p1SubmitDay" style="left:531px; top:662px; width:60px; line-height:22px; text-align:center;"></div>
+            <div class="ov ov-text" id="p1ParentName" style="left:700px; top:760px; font-size:20px;"></div>
+            <img class="ov-sig" id="p1Sig" style="left:790px; top:748px; width:110px; height:48px; display:none;" alt="">
+          </div>
+        </div>
+        <div class="page-outer" id="page2Outer" style="display:none;">
+          <div class="page-inner" id="page2" style="background-image:url('assets/abs-form-2.jpg');">
+            <div class="ov ov-text" id="p2Grade" style="left:420px; top:225px;">2</div>
+            <div class="ov ov-text" id="p2Ban" style="left:530px; top:225px;">7</div>
+            <div class="ov ov-text" id="p2Num" style="left:600px; top:225px;"></div>
+            <div class="ov ov-text" id="p2Name" style="left:700px; top:288px;"></div>
+            <div class="ov-circle" style="left:530px; top:363px; width:60px; height:30px;"></div>
+            <div class="ov ov-text" id="p2StartYear" style="left:341px; top:450px; width:60px; text-align:center;"></div>
+            <div class="ov ov-text" id="p2StartMonth" style="left:412px; top:450px; width:60px; text-align:center;"></div>
+            <div class="ov ov-text" id="p2StartDay" style="left:492px; top:450px; width:60px; text-align:center;"></div>
+            <div class="ov ov-text" id="p2EndMonth" style="left:622px; top:450px; width:60px; text-align:center;"></div>
+            <div class="ov ov-text" id="p2EndDay" style="left:703px; top:450px; width:60px; text-align:center;"></div>
+            <div class="ov ov-text" id="p2TotalDays" style="left:790px; top:450px; width:60px; text-align:center;"></div>
+            <div class="ov ov-text" id="p2Reason" style="left:345px; top:490px; font-size:17px; white-space:normal; width:540px;"></div>
+            <div class="ov ov-text" id="p2SubmitMonth" style="left:544px; top:928px; width:60px; text-align:center;"></div>
+            <div class="ov ov-text" id="p2SubmitDay" style="left:598px; top:928px; width:60px; text-align:center;"></div>
+            <div class="ov ov-text" id="p2ParentName" style="left:510px; top:995px; font-size:20px;"></div>
+            <div class="ov ov-text" id="p2Relation" style="left:590px; top:1038px;"></div>
+            <img class="ov-sig" id="p2Sig" style="left:600px; top:983px; width:80px; height:38px; display:none;" alt="">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+<script>
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBars-AalN-eZKCjGIOgOqkQ9oCHyDSLqU",
+  authDomain: "grade-7class.firebaseapp.com",
+  projectId: "grade-7class",
+  storageBucket: "grade-7class.firebasestorage.app",
+  messagingSenderId: "304110691750",
+  appId: "1:304110691750:web:7b7ce68828f538802adb67"
+};
+// 학급 앱과 같은 기본 앱 → 학급 앱에 담임 계정으로 로그인돼 있으면 그대로 사용
+firebase.initializeApp(FIREBASE_CONFIG);
+const auth = firebase.auth(), db = firebase.firestore(), storage = firebase.storage();
+const params = new URLSearchParams(location.search);
+const editId = params.get("id");
+const EVIDENCE = ["진료확인서", "진료비영수증", "처방전", "의사소견서", "진단서", "학부모의견서", "담임교사확인서", "내부결재문서", "사망확인서", "기타"];
+const TYPE_CIRCLE_POS = {
+  "인정":   {left:340, top:303, width:46, height:34},
+  "질병":   {left:394, top:303, width:48, height:34},
+  "기타":   {left:450, top:303, width:48, height:34},
+  "미인정": {left:505, top:303, width:63, height:34}
+};
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const dkey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const tsDate = t => !t ? null : t.toDate ? t.toDate() : new Date(t);
+let roster = [], orig = null, oldSig = "", sigDirty = false, sigCtx = null;
+
+function showMsg(t){ $("loading").textContent = t; $("loading").style.display = "block"; $("app").style.display = "none"; }
+
+auth.onAuthStateChanged(async user => {
+  if(!user){ showMsg("학급 앱에 담임 계정으로 로그인한 뒤, 같은 브라우저에서 이 페이지를 열어주세요."); return; }
+  try{
+    const me = await db.collection("students").doc(user.uid).get();
+    if(!me.exists || me.data().role !== "teacher"){ showMsg("담임 선생님만 쓸 수 있는 페이지예요."); return; }
+    const [rs, cfgDoc] = await Promise.all([
+      db.collection("students").where("role", "==", "student").get(),
+      db.collection("config").doc("class").get().catch(() => null),
+    ]);
+    roster = rs.docs.map(d => ({ uid: d.id, ...d.data() })).sort((a, b) => (a.name === "테스트") - (b.name === "테스트") || a.num - b.num);
+    const cfg = cfgDoc && cfgDoc.exists ? cfgDoc.data() : null;
+    if(cfg && cfg.grade && cfg.classNo){
+      $("p2Grade").textContent = cfg.grade; $("p2Ban").textContent = cfg.classNo;
+      if(Number(cfg.grade) !== 2){ $("p1GradeFix").textContent = cfg.grade; $("p1GradeFix").style.display = "block"; }
+      if(Number(cfg.classNo) !== 7){ $("p1BanFix").textContent = cfg.classNo; $("p1BanFix").style.display = "block"; }
+    }
+    buildForm();
+    if(editId){
+      const d = await db.collection("absences").doc(editId).get();
+      if(!d.exists){ showMsg("결석계를 찾을 수 없어요."); return; }
+      orig = { id: d.id, ...d.data() };
+      fillFrom(orig);
+    } else {
+      const today = dkey(new Date());
+      $("fStudent").value = params.get("student") || "";
+      $("fStart").value = $("fEnd").value = params.get("date") || today;
+      $("fSubmit").value = today;
+    }
+    $("loading").style.display = "none"; $("app").style.display = "block";
+    initSig(); render();
+    if(params.get("print") === "1") setTimeout(() => window.print(), 700);
+  }catch(e){ console.error(e); showMsg("불러오지 못했어요 (" + (e.code || e.message) + ")"); }
+});
+
+function buildForm(){
+  $("fStudent").innerHTML = `<option value="">학생 고르기</option>` + roster.map(s => `<option value="${s.uid}">${Number(s.num) || ""}번 ${esc(s.name)}</option>`).join("");
+  $("fEvidence").innerHTML = EVIDENCE.map(v => `<label><input type="checkbox" value="${v}"> ${v}</label>`).join("");
+  document.querySelectorAll("#app input, #app select, #app textarea").forEach(el => el.addEventListener(el.type === "text" || el.tagName === "TEXTAREA" ? "input" : "change", render));
+  $("sigClear").onclick = () => { sigCtx.clearRect(0, 0, $("sig").width, $("sig").height); sigDirty = false; oldSig = ""; $("sigOld").style.display = "none"; render(); };
+  $("saveBtn").onclick = () => save(false);
+  $("linkBtn").onclick = () => save(true);
+  $("printBtn").onclick = () => window.print();
+  $("delBtn").onclick = async () => {
+    if(!confirm(`${orig.num}번 ${orig.name} 학생의 결석계(${orig.startDate})를 삭제할까요?\n되돌릴 수 없어요.`)) return;
+    try{ await db.collection("absences").doc(editId).delete(); alert("삭제했어요."); location.href = "index.html"; }
+    catch(e){ console.error(e); $("err").textContent = "삭제하지 못했어요: " + (e.code || e.message); $("err").style.display = "block"; }
+  };
+  window.addEventListener("resize", scaleAll);
+}
+
+function fillFrom(a){
+  $("pageTitle").innerHTML = `✏️ 결석계 수정 <span class="badge">${a.status === "submitted" ? "제출 완료" : "학부모 서명 대기"}</span>`;
+  $("pageSub").textContent = `${a.num}번 ${a.name} 학생의 결석계를 고쳐요. 저장하면 학급 앱의 결석계 내용이 바뀌고, 수정 기록이 남아요.`;
+  $("fStudent").value = a.studentUid; $("fStudent").disabled = true;
+  document.querySelector(`input[name=type][value="${a.type}"]`) && (document.querySelector(`input[name=type][value="${a.type}"]`).checked = true);
+  $("fStart").value = a.startDate; $("fEnd").value = a.endDate;
+  document.querySelectorAll("#fEvidence input").forEach(cb => cb.checked = (a.evidenceTypes || []).includes(cb.value));
+  $("fEtc").value = a.evidenceOtherText || "";
+  $("fReason").value = a.reason || "";
+  $("fPhysical").checked = !!a.evidencePhysical;
+  const sub = a.submitDate || (tsDate(a.signedAt) ? dkey(tsDate(a.signedAt)) : tsDate(a.createdAt) ? dkey(tsDate(a.createdAt)) : dkey(new Date()));
+  $("fSubmit").value = sub; a._loadedSubmit = sub;
+  $("fParent").value = a.parentName || "";
+  $("fOpinion").value = a.parentOpinion || ""; $("fRelation").value = a.relation || "";
+  oldSig = /^data:image\/png;base64,/.test(a.parentSig || "") ? a.parentSig : "";
+  $("linkBtn").style.display = a.status === "submitted" ? "none" : "";
+  $("linkBtn").textContent = "저장하고 학부모 서명 링크 복사";
+  $("delBtn").style.display = "";
+  if(a.status === "submitted"){
+    $("regenBox").style.display = "";
+    if(oldSig){ $("regenHint").textContent = "학부모 서명이 저장돼 있어서, 새 양식에도 그대로 들어가요. 원본 서명본은 따로 보관돼요."; $("fRegen").checked = true; }
+    else { $("regenHint").textContent = "이 결석계는 학부모 서명이 원본 그림에만 있어서, 새로 만들면 서명란이 비어요(위 칸에 서명을 새로 받으면 들어가요). 체크하지 않으면 내용만 고치고 원본 서명본은 그대로 둬요."; $("fRegen").checked = false; }
+  }
+  if(oldSig){ $("sigOld").textContent = "저장된 학부모 서명을 쓰고 있어요. 새로 그리면 바뀌어요."; $("sigOld").style.display = "block"; }
+  $("saveHint").textContent = a.status === "submitted" ? "" : "학부모가 아직 서명하지 않았어요. 고친 내용으로 학부모 서명 링크가 열려요.";
+}
+
+function vals(){
+  const st = roster.find(s => s.uid === $("fStudent").value);
+  return {
+    st, type: (document.querySelector("input[name=type]:checked") || {}).value || "질병",
+    startDate: $("fStart").value, endDate: $("fEnd").value,
+    evidenceTypes: [...document.querySelectorAll("#fEvidence input:checked")].map(cb => cb.value),
+    evidenceOtherText: $("fEtc").value.trim(), reason: $("fReason").value.trim(), evidencePhysical: $("fPhysical").checked,
+    submitDate: $("fSubmit").value, parentName: $("fParent").value.trim(),
+    parentOpinion: $("fOpinion").value.trim(), relation: $("fRelation").value.trim(),
+  };
+}
+const ymd = s => { const [y, m, d] = s.split("-").map(Number); return { y, m, d }; };
+const days = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000) + 1;
+
+function render(){
+  const v = vals(), name = v.st ? v.st.name : (orig ? orig.name : ""), num = v.st ? v.st.num : (orig ? orig.num : "");
+  $("fEtc").style.display = v.evidenceTypes.includes("기타") ? "" : "none";
+  const op = v.evidenceTypes.includes("학부모의견서");
+  $("opinionBox").style.display = op ? "" : "none";
+  $("page2Outer").style.display = op ? "" : "none";
+  const okDates = v.startDate && v.endDate && v.startDate <= v.endDate;
+  $("fDays").textContent = okDates ? `총 ${days(v.startDate, v.endDate)}일` : (v.startDate && v.endDate ? "⚠ 시작일이 끝나는 날보다 늦어요" : "");
+  const s = okDates ? ymd(v.startDate) : null, e = okDates ? ymd(v.endDate) : null, sub = v.submitDate ? ymd(v.submitDate) : null;
+  const set = (id, t) => { $(id).textContent = t == null ? "" : t; };
+  set("p1Num", num); set("p1Name", name);
+  set("p1StartMonth", s && s.m); set("p1StartDay", s && s.d); set("p1EndMonth", e && e.m); set("p1EndDay", e && e.d);
+  set("p1TotalDays", okDates ? days(v.startDate, v.endDate) : "");
+  set("p1Reason", v.reason + (v.evidencePhysical && v.reason ? " (실물 서류 별도 제출 예정)" : ""));
+  set("p1SubmitMonth", sub && sub.m); set("p1SubmitDay", sub && sub.d);
+  set("p1ParentName", v.parentName);
+  const tp = TYPE_CIRCLE_POS[v.type], c = $("p1TypeCircle");
+  Object.assign(c.style, { left: tp.left + "px", top: tp.top + "px", width: tp.width + "px", height: tp.height + "px" });
+  document.querySelectorAll("#page1 [data-ev]").forEach(el => el.style.display = v.evidenceTypes.includes(el.dataset.ev) ? "flex" : "none");
+  set("p1EtcText", v.evidenceTypes.includes("기타") ? v.evidenceOtherText : "");
+  if(op){
+    set("p2Num", num); set("p2Name", name); set("p2StartYear", s && s.y); set("p2StartMonth", s && s.m); set("p2StartDay", s && s.d);
+    set("p2EndMonth", e && e.m); set("p2EndDay", e && e.d); set("p2TotalDays", okDates ? days(v.startDate, v.endDate) : "");
+    set("p2Reason", v.parentOpinion); set("p2SubmitMonth", sub && sub.m); set("p2SubmitDay", sub && sub.d);
+    set("p2ParentName", v.parentName); set("p2Relation", v.relation);
+  }
+  const sig = currentSig();
+  ["p1Sig", "p2Sig"].forEach(id => { if(sig){ $(id).src = sig; $(id).style.display = ""; } else { $(id).removeAttribute("src"); $(id).style.display = "none"; } });
+  scaleAll();
+}
+function scaleAll(){
+  ["page1", "page2"].forEach(p => {
+    const outer = $(p + "Outer"); if(outer.style.display === "none") return;
+    const sc = outer.clientWidth / 992; $(p).style.transform = `scale(${sc})`; outer.style.height = (1403 * sc) + "px";
+  });
+}
+
+// ---- 서명 ----
+function initSig(){
+  const cv = $("sig"), ratio = window.devicePixelRatio || 1;
+  cv.width = cv.clientWidth * ratio; cv.height = cv.clientHeight * ratio;
+  sigCtx = cv.getContext("2d"); sigCtx.scale(ratio, ratio);
+  sigCtx.lineWidth = 2.4; sigCtx.lineCap = "round"; sigCtx.lineJoin = "round"; sigCtx.strokeStyle = "#2B2620";
+  let drawing = false, last = null;
+  const pos = e => { const b = cv.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
+  cv.addEventListener("pointerdown", e => { drawing = true; last = pos(e); cv.setPointerCapture(e.pointerId); e.preventDefault(); });
+  cv.addEventListener("pointermove", e => { if(!drawing) return; const p = pos(e); sigCtx.beginPath(); sigCtx.moveTo(last.x, last.y); sigCtx.lineTo(p.x, p.y); sigCtx.stroke(); last = p; sigDirty = true; e.preventDefault(); });
+  ["pointerup", "pointercancel"].forEach(t => cv.addEventListener(t, () => { if(drawing){ drawing = false; render(); } }));
+}
+function currentSig(){
+  if(sigDirty){
+    // 서명 부분만 잘라서 작게
+    const cv = $("sig"), d = sigCtx.getImageData(0, 0, cv.width, cv.height).data;
+    let x0 = cv.width, y0 = cv.height, x1 = 0, y1 = 0;
+    for(let y = 0; y < cv.height; y += 2) for(let x = 0; x < cv.width; x += 2) if(d[(y * cv.width + x) * 4 + 3]){ if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; }
+    if(x1 <= x0) return oldSig;
+    const pad = 8, w = Math.min(cv.width, x1 - x0 + pad * 2), h = Math.min(cv.height, y1 - y0 + pad * 2), sc = Math.min(1, 360 / w);
+    const out = document.createElement("canvas"); out.width = Math.round(w * sc); out.height = Math.round(h * sc);
+    out.getContext("2d").drawImage(cv, Math.max(0, x0 - pad), Math.max(0, y0 - pad), w, h, 0, 0, out.width, out.height);
+    return out.toDataURL("image/png");
+  }
+  return oldSig;
+}
+
+// ---- 양식 그림 만들기 ----
+async function capturePages(id, op){
+  const urls = [], stamp = "t" + Date.now();
+  const pages = op ? ["page1", "page2"] : ["page1"];
+  for(let i = 0; i < pages.length; i++){
+    const el = $(pages[i]), prev = el.style.transform;
+    el.style.transform = "scale(1)";
+    await new Promise(r => setTimeout(r, 150));
+    const cv = await html2canvas(el, { backgroundColor: "#ffffff", scale: 2, useCORS: true });
+    el.style.transform = prev;
+    const ref = storage.ref().child(`absences/${id}_${stamp}_page${i + 1}.png`);
+    await ref.putString(cv.toDataURL("image/png").split(",")[1], "base64", { contentType: "image/png" });
+    urls.push(await ref.getDownloadURL());
+  }
+  return urls;
+}
+
+async function save(withLink){
+  const err = $("err"); err.style.display = "none";
+  const fail = m => { err.textContent = m; err.style.display = "block"; };
+  const v = vals();
+  if(!editId && !v.st) return fail("학생을 골라주세요.");
+  if(!v.startDate || !v.endDate || v.startDate > v.endDate) return fail("기간을 확인해주세요.");
+  if(!v.reason) return fail("사유를 적어주세요.");
+  const op = v.evidenceTypes.includes("학부모의견서");
+  const sig = currentSig();
+  const btns = ["saveBtn", "linkBtn"].map($); btns.forEach(b => b.disabled = true);
+  const label = $("saveBtn").textContent; $("saveBtn").textContent = "저장하는 중...";
+  try{
+    const TS = firebase.firestore.FieldValue.serverTimestamp();
+    const fields = { type: v.type, startDate: v.startDate, endDate: v.endDate, evidenceTypes: v.evidenceTypes,
+      evidenceOtherText: v.evidenceTypes.includes("기타") ? v.evidenceOtherText : "", reason: v.reason, evidencePhysical: v.evidencePhysical,
+      submitDate: v.submitDate || dkey(new Date()), parentName: v.parentName, parentOpinion: op ? v.parentOpinion : "", relation: op ? v.relation : "" };
+    if(sig) fields.parentSig = sig;
+    if(editId){
+      const changed = Object.keys(fields).filter(k => k !== "parentSig" && !(k === "submitDate" && fields[k] === orig._loadedSubmit) && JSON.stringify(fields[k]) !== JSON.stringify(orig[k] == null ? (Array.isArray(fields[k]) ? [] : typeof fields[k] === "boolean" ? false : "") : orig[k]));
+      if(sig && sig !== orig.parentSig) changed.push("서명");
+      if(!changed.length && !(orig.status === "submitted" && $("fRegen").checked && !(orig.editedImages))) {
+        if(withLink){ const link = `${location.origin}${location.pathname.replace(/absence-form\.html$/, "")}parent-sign.html?id=${editId}`; try{ await navigator.clipboard.writeText(link); alert("바뀐 내용은 없어요. 학부모 서명 링크를 복사했어요:\n" + link); }catch(e){ prompt("학부모 서명 링크", link); } return; }
+        alert("바뀐 내용이 없어요."); return; }
+      const upd = { ...fields, editedAt: TS, editLog: firebase.firestore.FieldValue.arrayUnion({ at: new Date().toISOString(), fields: changed }) };
+      if(orig.status === "submitted" && $("fRegen").checked){
+        $("saveBtn").textContent = "양식 그림 만드는 중...";
+        upd.imageUrls = await capturePages(editId, op);
+        if(!orig.origImageUrls && (orig.imageUrls || []).length) upd.origImageUrls = orig.imageUrls;
+        upd.editedImages = true;
+      }
+      await db.collection("absences").doc(editId).update(upd);
+      Object.assign(orig, fields, upd.imageUrls ? { imageUrls: upd.imageUrls, editedImages: true } : {});
+      let extra = "";
+      if(withLink){
+        const link = `${location.origin}${location.pathname.replace(/absence-form\.html$/, "")}parent-sign.html?id=${editId}`;
+        if(navigator.clipboard){ try{ await navigator.clipboard.writeText(link); }catch(e){} }
+        extra = "\n학부모 서명 링크를 복사했어요:\n" + link;
+      }
+      alert("저장했어요." + (upd.imageUrls ? "\n고친 내용으로 양식 그림도 새로 만들었어요 (원본 서명본은 따로 보관)." : "") + extra);
+    } else {
+      const ref = db.collection("absences").doc();
+      const base = { studentUid: v.st.uid, num: v.st.num, name: v.st.name, ...fields, evidencePhotoUrl: null, imageUrls: [],
+        createdAt: TS, createdBy: "teacher" };
+      if(withLink){
+        await ref.set({ ...base, status: "waiting_parent", signedAt: null });
+        const link = `${location.origin}${location.pathname.replace(/absence-form\.html$/, "")}parent-sign.html?id=${ref.id}`;
+        if(navigator.clipboard){ try{ await navigator.clipboard.writeText(link); }catch(e){} }
+        alert("저장했어요. 학부모 서명 링크를 복사했어요:\n\n" + link);
+      } else {
+        $("saveBtn").textContent = "양식 그림 만드는 중...";
+        const urls = await capturePages(ref.id, op);
+        await ref.set({ ...base, status: "submitted", imageUrls: urls, signedAt: TS });
+        alert("저장했어요. 결석계 '제출 완료'로 처리돼요." + (sig ? "" : "\n학부모 서명은 비어 있어요 — 인쇄해서 종이로 받으면 돼요."));
+      }
+      location.replace(location.pathname + "?id=" + ref.id);
+    }
+  }catch(e){ console.error(e); fail("저장하지 못했어요: " + (e.code || e.message) + "\n(보안 규칙을 새로 배포했는지 확인해주세요)"); }
+  finally{ btns.forEach(b => b.disabled = false); $("saveBtn").textContent = label; }
+}
+</script>
+</body>
+</html>

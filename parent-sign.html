@@ -318,6 +318,14 @@ function clearSignature(){
   hasSignature = false;
 }
 
+// 서명을 작게 줄여 따로 보관 (담임이 내용을 고쳐 양식을 다시 만들 때 사용)
+function smallSig(cv){
+  const w = Math.min(360, cv.width), h = Math.round(cv.height * w / cv.width);
+  const out = document.createElement("canvas"); out.width = w; out.height = h;
+  out.getContext("2d").drawImage(cv, 0, 0, w, h);
+  return out.toDataURL("image/png");
+}
+
 // ---------- 제출 ----------
 async function handleParentSubmit(){
   const errEl = document.getElementById("submitError");
@@ -381,14 +389,21 @@ async function handleParentSubmit(){
 
     scaleAllPages(); // 화면 표시는 다시 축소 상태로
 
-    await db.collection("absences").doc(absenceId).update({
+    const upd = {
       status: "submitted",
       parentName,
       parentOpinion: needsOpinion ? parentOpinion : "",
       relation: needsOpinion ? parentRelation : "",
       imageUrls,
       signedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
+    };
+    try{
+      await db.collection("absences").doc(absenceId).update({ ...upd, parentSig: smallSig(document.getElementById("sigCanvas")) });
+    }catch(e1){
+      // 보안 규칙이 예전 버전이면 서명 보관 없이 제출
+      if(e1 && e1.code === "permission-denied") await db.collection("absences").doc(absenceId).update(upd);
+      else throw e1;
+    }
 
     document.getElementById("formArea").style.display = "none";
     document.getElementById("doneMsg").style.display = "block";
