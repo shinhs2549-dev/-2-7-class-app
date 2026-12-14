@@ -482,7 +482,7 @@
 <div class="wrap">
 
   <div class="brand">
-    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1210-7</span></h1>
+    <h1><span id="classLabel">2학년 7반</span> <span id="appVersion" style="font-family:'Noto Sans KR',sans-serif; font-size:11px; font-weight:400; color:#a49c88;">v1214-1</span></h1>
     <div id="brandRight"></div>
   </div>
 
@@ -1312,7 +1312,9 @@ function showScreen(id){
   document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
   document.getElementById(id).classList.add("active");
 }
-function switchMainTab(tab){
+let curMainTab = "";
+function switchMainTab(tab, fromWatch){
+  curMainTab = tab;
   document.getElementById("tabBtnTimetable").classList.toggle("active", tab === "timetable");
   document.getElementById("tabBtnNotice").classList.toggle("active", tab === "notice");
   document.getElementById("tabBtnAbsence").classList.toggle("active", tab === "absence");
@@ -1350,7 +1352,51 @@ function switchMainTab(tab){
   document.getElementById("tabBtnChat").classList.toggle("active", tab === "chat");
   document.getElementById("panel-chat").classList.toggle("active", tab === "chat");
   if(tab === "chat") chOnTabOpen(); else chOnTabLeave();
+  if(!fromWatch) tabRefresh(tab);
+  if(!fromWatch) loadWatch(tab);
 }
+/* ---------- 연결 멈춤 대비 ----------
+   앱을 오래 백그라운드에 두었다 열거나 학교 와이파이가 잠깐 끊기면 Firestore 연결이 멈춰
+   '불러오는 중...'에서 안 넘어가는 일이 있음 → 다시 열 때 연결을 새로 잇고, 멈춘 탭은 다시 불러옴 */
+let fsKickAt = 0, fsHiddenAt = 0, lwTimers = [];
+async function fsKick(why){
+  if(Date.now() - fsKickAt < 4000) return; fsKickAt = Date.now();
+  try{ await db.disableNetwork(); await db.enableNetwork(); console.log("[연결] 다시 연결:", why); }catch(e){ console.warn("[연결] 다시 연결 실패", e); }
+}
+// 한 번만 불러오고 끝나는 화면은 탭을 열 때마다 최신 내용으로 (멈춰 있었어도 여기서 풀림)
+function tabRefresh(tab){
+  const isT = currentProfile && currentProfile.role === "teacher";
+  try{
+    if(tab === "absence" && isT){ renderAttTeacher(); renderAttReports(); arRenderTeacherList(); }
+    if(tab === "suggest") setupSuggestTab();
+    if(tab === "counsel" && isT) renderTeacherCounsels();
+    if(tab === "yajaadmin" && typeof window.spReload === "function") window.spReload();
+  }catch(e){ console.warn("탭 새로 불러오기 실패", tab, e); }
+}
+function lwStuck(tab){
+  const p = document.getElementById("panel-" + tab);
+  if(!p || !p.classList.contains("active") || curMainTab !== tab) return [];
+  return [...p.querySelectorAll(".hint, .login-card")].filter(h => h.offsetParent && /^\s*불러오는 중/.test(h.textContent));
+}
+function loadWatch(tab){
+  lwTimers.forEach(clearTimeout); lwTimers = [];
+  lwTimers.push(setTimeout(async () => {
+    if(!lwStuck(tab).length) return;
+    await fsKick("멈춤: " + tab);
+    if(curMainTab === tab){ switchMainTab(tab, true); tabRefresh(tab); }
+  }, 6000));
+  lwTimers.push(setTimeout(() => {
+    lwStuck(tab).forEach(h => { h.innerHTML = `연결이 늦어요. <button class="link-btn" onclick="fsKickAt=0; fsKick('버튼').then(() => switchMainTab('${tab}'))">다시 불러오기</button> · <button class="link-btn" onclick="location.reload()">새로고침</button>`; });
+  }, 15000));
+}
+document.addEventListener("visibilitychange", () => {
+  if(document.visibilityState === "hidden"){ fsHiddenAt = Date.now(); return; }
+  if(fsHiddenAt && Date.now() - fsHiddenAt > 60000){ // 1분 넘게 다른 앱에 있다 돌아오면
+    fsKick("다시 열기").then(() => { if(curMainTab && currentProfile) switchMainTab(curMainTab); });
+  }
+  fsHiddenAt = 0;
+});
+window.addEventListener("online", () => { fsKickAt = 0; fsKick("인터넷 다시 연결").then(() => { if(curMainTab && currentProfile) switchMainTab(curMainTab); }); });
 function renderBrandRight(){
   const el = document.getElementById("brandRight");
   if(!currentUser || !currentProfile){ el.innerHTML = ""; return; }
@@ -2522,6 +2568,7 @@ function subscribeMyAbsences(){
   /* ---------- 담임: 주간 피드백 모아보기 ---------- */
   let spTeacherMode = "overview", ovWeekOffset = 0, spJumpWeekOffset = 0, spStudentSelectEl = null;
 
+  window.spReload = () => { if(spTeacherMode === "overview") renderOverview(); };
   function spSetTeacherMode(m){
     spTeacherMode = m;
     document.querySelectorAll("#spTeacherModeRow .sp-mode-btn").forEach(b => b.classList.toggle("on", b.dataset.m === m));
